@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vedic Birth Chart (Jyotiṣa)</title>
+<meta name="description" content="Cast a jyotiṣa (Vedic astrology) rāśi cakra from Swiss Ephemeris, entirely in your browser. Birth data never leaves your device.">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #fcfcfb; --panel: #ffffff; --line: #dcdbd4; --line-soft: #ebeae4;
+  --ink: #0b0b0b; --ink-2: #52514e; --ink-3: #8a8880;
+  --accent: #8a5a2b; --warn: #b4520c; --ok: #1b7f4e;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --bg: #1a1a19; --panel: #232322; --line: #3b3a37; --line-soft: #2e2e2c;
+    --ink: #ffffff; --ink-2: #c3c2b7; --ink-3: #8f8e85;
+    --accent: #c9974f; --warn: #e0864a; --ok: #4fae7c;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.6; -webkit-text-size-adjust: 100%;
+}
+.wrap { max-width: 1200px; margin: 0 auto; padding: 20px 16px 80px; }
+header { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
+h1 { font-size: 1.35rem; margin: 0; }
+.ver {
+  font-size: .7rem; color: var(--ink-3); border: 1px solid var(--line);
+  border-radius: 999px; padding: 1px 8px;
+}
+.sub { color: var(--ink-3); font-size: .82rem; margin: 0 0 18px; }
+.layout { display: grid; gap: 20px; grid-template-columns: 340px 1fr; align-items: start; }
+/* A grid track's min-width defaults to auto, so a wide child (the SVG chart)
+   widens the track and the whole page scrolls sideways -- #chart's own
+   overflow-x never gets a chance. Same fix as the ziwei sibling. */
+.layout > * { min-width: 0; }
+@media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+
+fieldset { border: 0; padding: 0; margin: 0 0 18px; min-width: 0; }
+legend {
+  padding: 0; font-size: .72rem; font-weight: 600; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--ink-3); margin-bottom: 6px;
+}
+label { display: block; font-size: .78rem; color: var(--ink-2); margin: 8px 0 3px; }
+input, select, button {
+  width: 100%; padding: 9px 10px; font: inherit; font-size: .9rem;
+  border: 1px solid var(--line); border-radius: 7px;
+  background: var(--bg); color: var(--ink);
+}
+input:focus-visible, select:focus-visible, button:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 1px;
+}
+input[type="date"], input[type="time"] { -webkit-appearance: none; appearance: none; }
+input, select, textarea { max-width: 100%; min-width: 0; }
+/* Date/time and latitude/longitude are never placed side by side, for the
+   same reason as the ziwei sibling: a native date/time control has a
+   browser- and locale-dependent minimum width that ignores width:100% (measured
+   176px in headless Chromium), and the form column is 340px on desktop. */
+.row { display: grid; grid-template-columns: 1fr; gap: 0; }
+.row > *, .row input, .row select { min-width: 0; }
+button.primary {
+  background: var(--accent); color: #fff; border-color: transparent;
+  font-weight: 600; cursor: pointer; padding: 11px;
+}
+/* Controls stay visible before a chart exists but go inert -- a live-looking
+   button that errors reads as a bug, not as "not yet". */
+button:disabled, .tab:disabled {
+  opacity: .45; cursor: not-allowed; background: var(--panel);
+  color: var(--ink-3); border-color: var(--line); font-weight: 400;
+}
+details { margin-top: 6px; border-top: 1px solid var(--line-soft); padding-top: 10px; }
+summary { cursor: pointer; font-size: .78rem; color: var(--ink-2); padding: 4px 0; }
+
+.submit-bar { margin-top: 16px; }
+@media (max-width: 900px) {
+  /* iOS zooms the page when a focused field is under 16px. */
+  input, select, button { font-size: 16px; padding: 11px 12px; }
+  .submit-bar {
+    position: sticky; bottom: 0; z-index: 5;
+    background: var(--panel); border-top: 1px solid var(--line-soft);
+    margin: 16px -16px -16px; padding: 12px 16px 10px;
+    box-shadow: 0 -8px 12px -8px rgba(0, 0, 0, .18);
+  }
+  /* While the map is open the sticky bar would float over it and swallow
+     taps meant for the map -- un-stick it for the duration. */
+  .form-map-open .submit-bar {
+    position: static; box-shadow: none; border-top: 1px solid var(--line-soft);
+  }
+}
+#status { margin-top: 9px; font-size: .8rem; color: var(--ink-3); min-height: 1.3em; }
+#status.error, #status.stale { color: var(--warn); }
+#status.ok { color: var(--ok); }
+.bar { height: 3px; background: var(--line-soft); border-radius: 2px; overflow: hidden; margin-top: 8px; }
+.bar > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .35s ease; }
+.bar[hidden] { display: none; }
+
+.tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+.tab { width: auto; flex: 1; cursor: pointer; font-size: .85rem; background: var(--panel); color: var(--ink-2); }
+.tab.is-on { background: var(--accent); color: #fff; border-color: transparent; font-weight: 600; }
+
+.style-toggle { display: flex; gap: 6px; margin-bottom: 10px; }
+.style-toggle .tab { flex: 1; }
+
+#chart { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+#chart svg { max-width: 100%; height: auto; display: block; margin: 0 auto; }
+.scroll-hint { display: none; font-size: .75rem; color: var(--ink-3); margin: 0 0 8px; }
+@media (max-width: 900px) {
+  /* North Indian's diagram is 592px wide (560 diagram + 32 margin, see
+     render.py); shrinking that to fit a ~390px phone via max-width:100%
+     alone would put the smallest graha-line text (6.5px floor -- see
+     render.py's _fit_lines) under 4px. Stop shrinking below the intrinsic
+     size; scroll instead. */
+  #chart svg { max-width: none; min-width: 592px; }
+  .scroll-hint { display: block; }
+}
+.empty { color: var(--ink-3); font-size: .9rem; padding: 48px 8px; text-align: center; }
+.actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.actions button { width: auto; cursor: pointer; font-size: .85rem; }
+.hint { font-size: .8rem; color: var(--ink-2); margin: 0 0 12px; }
+
+.map-row { margin-top: 10px; }
+.map-row button { width: auto; cursor: pointer; font-size: .82rem; }
+.map-note { display: block; font-size: .72rem; color: var(--ink-3); margin-top: 4px; }
+#map-panel { margin-top: 10px; }
+#map {
+  height: 260px; border: 1px solid var(--line); border-radius: 8px;
+  margin-top: 8px; background: var(--bg);
+}
+#map-results { list-style: none; margin: 6px 0 0; padding: 0; }
+#map-results li { margin-top: 4px; }
+#map-results button {
+  width: 100%; text-align: left; font-size: .78rem; cursor: pointer;
+  padding: 7px 9px; color: var(--ink-2);
+}
+#map-status { font-size: .74rem; color: var(--ink-3); margin: 8px 0 0; }
+.leaflet-container { font: inherit; }
+
+/* The prominent ayanāṃśa/resolved-time callout -- CLAUDE.md rule 2 requires
+   the ayanāṃśa be stated by name and value on every output, and this project
+   additionally wants it visible on the page itself, not only inside the
+   generated SVG/Markdown/prompt (see the Website section of CLAUDE.md). */
+#meta { margin-bottom: 16px; }
+.meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px 18px; }
+.meta-item { font-size: .84rem; }
+.meta-label { display: block; font-size: .7rem; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 2px; }
+.meta-item span:last-child { font-weight: 600; }
+
+/* Rendered report. The generator's Markdown is still exactly what downloads. */
+.report { font-size: .86rem; }
+.report h1 { font-size: 1.05rem; margin: 0 0 12px; }
+.report h2 {
+  font-size: .8rem; letter-spacing: .04em; color: var(--ink-3);
+  margin: 22px 0 8px; font-weight: 600;
+}
+.report table { border-collapse: collapse; width: 100%; font-size: .82rem; }
+.report th, .report td {
+  border: 1px solid var(--line-soft); padding: 5px 8px; text-align: left; vertical-align: top;
+}
+.report th { background: var(--bg); color: var(--ink-3); font-weight: 600; white-space: nowrap; }
+.report blockquote {
+  margin: 8px 0; padding: 8px 12px; border-left: 3px solid var(--line);
+  color: var(--ink-2); font-size: .8rem; background: var(--bg); border-radius: 0 6px 6px 0;
+}
+.report code { font-size: .92em; background: var(--bg); padding: 1px 5px; border-radius: 4px; }
+.report hr { border: 0; border-top: 1px solid var(--line-soft); margin: 18px 0; }
+.tablewrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin-bottom: 10px; }
+@media (max-width: 900px) {
+  .report th, .report td { padding: 4px 6px; }
+}
+pre {
+  white-space: pre-wrap; word-break: break-word; font-size: .78rem;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+  padding: 12px; max-height: 460px; overflow: auto; margin: 0;
+}
+.note {
+  margin-top: 20px; padding: 12px 14px; border: 1px solid var(--line);
+  border-radius: 8px; font-size: .78rem; color: var(--ink-2); background: var(--panel);
+}
+.note strong { color: var(--ink); }
+footer { margin-top: 26px; font-size: .72rem; color: var(--ink-3); text-align: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Vedic Birth Chart <span style="font-weight:400">(jyotiṣa, rāśi cakra)</span></h1>
+    <span class="ver" id="version">v—</span>
+  </header>
+  <p class="sub">
+    Positions from Swiss Ephemeris; rāśi/bhāva/nakṣatra/daśā rules cited by verse against the
+    project wiki (BJ = Bṛhajjātaka, BPHS = Bṛhat Parāśara Horā Śāstra). ·
+    <strong>Runs entirely in your browser -- birth data never leaves your device.</strong>
+  </p>
+
+  <div class="layout">
+    <form class="panel" id="form">
+      <fieldset>
+        <legend>Birth data</legend>
+        <div class="row">
+          <div>
+            <label for="date">Birth date (civil calendar)</label>
+            <input type="date" id="date" value="1990-05-17" required>
+          </div>
+          <div>
+            <label for="time">Birth time (local clock time)</label>
+            <input type="time" id="time" value="06:45" required>
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Birth place</legend>
+        <div class="row">
+          <div>
+            <label for="latitude">Latitude (degrees, north positive)</label>
+            <input type="number" id="latitude" step="any" min="-90" max="90"
+                   inputmode="decimal" value="28.6139" required>
+          </div>
+          <div>
+            <label for="longitude">Longitude (degrees, east positive)</label>
+            <input type="number" id="longitude" step="any" min="-180" max="180"
+                   inputmode="decimal" value="77.2090" required>
+          </div>
+        </div>
+        <div class="map-row">
+          <button type="button" id="pick-on-map">Pick on map</button>
+          <span class="map-note">Only connects to OpenStreetMap once you press this -- nothing loads until then.</span>
+        </div>
+        <div id="map-panel" hidden>
+          <input type="search" id="map-search" placeholder="Search a place name (sent to OpenStreetMap)" autocomplete="off">
+          <ul id="map-results"></ul>
+          <div id="map"></div>
+          <p id="map-status" aria-live="polite"></p>
+        </div>
+
+        <label for="tz">Time zone (IANA name)</label>
+        <select id="tz" required>
+          <option value="" disabled selected>Loading time zone list…</option>
+        </select>
+        <span class="map-note">
+          A modern UTC offset applied to a historical birth is the single most common source of
+          a wholly wrong chart -- this list resolves the offset actually in force on the birth
+          date, not today's offset. Picking a place on the map can suggest a zone, but never
+          silently applies one.
+        </span>
+      </fieldset>
+
+      <fieldset>
+        <legend>Chart settings</legend>
+        <label for="ayanamsa">Ayanāṃśa (sidereal offset)</label>
+        <select id="ayanamsa">
+          <option value="lahiri" selected>Lahiri (Chitrapakṣa) -- default</option>
+          <option value="raman">Raman</option>
+          <option value="krishnamurti">Krishnamurti (KP)</option>
+          <option value="true_citra">True Citrā</option>
+          <option value="lahiri_icrc">Lahiri ICRC</option>
+        </select>
+
+        <label for="node_mode">Rāhu/Ketu node</label>
+        <select id="node_mode">
+          <option value="mean" selected>Mean node -- default, predominant Indian practice</option>
+          <option value="true">True node</option>
+        </select>
+
+        <label for="house_system">House system (rāśi → bhāva)</label>
+        <select id="house_system">
+          <option value="W" selected>Whole sign (W) -- default, matches classical usage</option>
+          <option value="N">Whole sign from 0° Aries (N)</option>
+          <option value="S">Śrīpati (S)</option>
+          <option value="P">Placidus (P) -- KP practice</option>
+          <option value="O">Porphyry (O)</option>
+          <option value="B">Alcabitius (B)</option>
+        </select>
+
+        <label for="dasa_system">Daśā system</label>
+        <select id="dasa_system">
+          <option value="vimsottari" selected>Vimśottarī -- only system currently implemented</option>
+        </select>
+
+        <label for="dasa_year_length">Daśā year length</label>
+        <select id="dasa_year_length">
+          <option value="sidereal_mean" selected>365.256363 days (mean sidereal year) -- default</option>
+          <option value="civil_360">360.0 days (civil/savana year)</option>
+          <option value="tropical_365_25">365.25 days (Julian calendar year)</option>
+        </select>
+      </fieldset>
+
+      <div class="submit-bar">
+        <button class="primary" id="go" type="submit" disabled>Cast chart</button>
+        <div class="bar" id="progress-bar"><i id="progress"></i></div>
+        <div id="status">Loading computation core…</div>
+      </div>
+    </form>
+
+    <div>
+      <div class="panel" id="meta" hidden>
+        <div class="meta-grid">
+          <div class="meta-item">
+            <span class="meta-label">Ayanāṃśa in force</span>
+            <span id="meta-ayanamsa"></span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Resolved Universal Time</span>
+            <span id="meta-utc"></span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">UTC offset used</span>
+            <span id="meta-offset"></span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Julian Day (UT)</span>
+            <span id="meta-jd"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="tabs" id="tabs">
+        <button type="button" class="tab is-on" data-view="chart">Chart</button>
+        <button type="button" class="tab" data-view="md">Report</button>
+        <button type="button" class="tab" data-view="prompt">LLM prompt</button>
+      </div>
+
+      <section data-view="chart">
+        <div class="style-toggle">
+          <button type="button" class="tab is-on" id="style-north">North Indian</button>
+          <button type="button" class="tab" id="style-south">South Indian</button>
+        </div>
+        <p class="scroll-hint">The chart is wider than a phone screen -- swipe to see all of it, or switch to "Report" (which wraps).</p>
+        <div class="panel" id="chart">
+          <div class="empty">Fill in the birth data on the left and press "Cast chart".</div>
+        </div>
+        <div class="actions" id="chart-actions">
+          <button id="dl-svg">Download SVG</button>
+        </div>
+      </section>
+
+      <section data-view="md" hidden>
+        <div class="panel report" id="md"></div>
+        <div class="actions">
+          <button id="dl-md">Download Markdown</button>
+          <button id="copy-md">Copy raw text</button>
+        </div>
+      </section>
+
+      <section data-view="prompt" hidden>
+        <div class="panel">
+          <p class="hint">
+            Builds one self-contained prompt for any LLM: verified positions, sign/house/nakṣatra
+            placements and the Vimśottarī daśā sequence, plus the open questions this domain does
+            not settle, the provenance grade of each rule used, and an explicit list of what this
+            engine does not compute. <strong>Generated on this device only -- nothing is sent to
+            any server.</strong>
+          </p>
+          <button id="build-prompt">Generate prompt</button>
+        </div>
+        <pre id="prompt" hidden></pre>
+        <div class="actions" id="prompt-actions">
+          <button id="copy-prompt">Copy prompt</button>
+          <button id="dl-prompt">Download</button>
+        </div>
+      </section>
+
+      <div class="note">
+        <strong>About this site:</strong> rules are cited by verse against the project wiki
+        (Bṛhajjātaka and Bṛhat Parāśara Horā Śāstra); three things the classical texts do not
+        decide -- ayanāṃśa, house division, diagram layout -- are exposed above as explicit
+        settings rather than silent defaults, and every generated report/prompt restates them.
+        <br><br>
+        <strong>Privacy:</strong> this page runs the Python engine directly in your browser via
+        Pyodide. Birth data lives only in your device's memory while the page is open -- it is
+        never uploaded, never written to a server, never logged. The only network requests this
+        page makes are for the Pyodide runtime and this site's own vendored files (engine,
+        Swiss Ephemeris data, map library); OpenStreetMap tiles and search are requested only
+        after you explicitly open the map picker.
+        <br><br>
+        <strong>Limits:</strong> this is the D1 (rāśi) chart only. Aspects (dṛṣṭi), planetary
+        dignity, divisional charts (ṣoḍaśavarga), yoga, aṣṭakavarga and longevity (āyurdāya) are
+        not computed -- see the LLM prompt export for the full list. This is a research and
+        self-exploration tool, not a medical or financial one.
+      </div>
+
+      <footer>vedic-chart-generator <span id="version-foot">—</span> · build <span id="build">—</span> · research and self-exploration use</footer>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+<script src="map-picker.js"></script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vedic-chart-generator"
+version = "0.1.0"
+description = "Jyotisa (Vedic astrology) chart casting engine and renderer"
+requires-python = ">=3.11"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
+dependencies = [
+    "pyswisseph>=2.10.3.2",
+    "tzdata>=2024.1",
+]
+
+[tool.setuptools]
+packages = ["vedic"]
+
+[tool.setuptools.package-data]
+vedic = ["data/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,37 @@
+tz_boundaries.json -- provenance and licence
+==============================================
+
+Ported from the npm package `@photostructure/tz-lookup`, version 11.6.0
+(published 2026-07-11), fetched from the npm registry:
+
+    https://registry.npmjs.org/@photostructure/tz-lookup
+    tarball: https://registry.npmjs.org/@photostructure/tz-lookup/-/tz-lookup-11.6.0.tgz
+
+Licence: CC0-1.0 (public-domain-equivalent; see the package's own LICENSE,
+which is the standard CC0 1.0 Universal text). `@photostructure/tz-lookup`
+is itself a maintained fork of the abandoned `darkskyapp/tz-lookup-oss`,
+whose LICENSE states: "To the extent possible by law, The Dark Sky Company,
+LLC has waived all copyright and related or neighboring rights to this
+library" under CC0. The fork's README states any subsequent changes are
+"also licensed via cc0". Underlying zone boundary polygons are simplified
+from Evan Siroky's `timezone-boundary-builder`
+(https://github.com/evansiroky/timezone-boundary-builder/).
+
+CC0 is compatible with this project's AGPL-3.0-or-later licensing (see
+CLAUDE.md, "Licence") -- it grants unrestricted reuse, so vendoring this
+data and porting the accompanying algorithm imposes no additional licence
+obligation on this project.
+
+What is stored here: `cells` is the package's compact quadtree encoding (a
+single string; each 2-character chunk is a base-56 digit pair using the
+ASCII 35-90 alphabet, decoded by `vedic/tzlookup.py`) and `zones` is the
+flat, alphabetically-sorted list of the 436 IANA zone names the quadtree's
+leaves can reference. Both were extracted verbatim from the minified
+`tz.js` distributed in the npm tarball; no coordinates or boundary geometry
+were re-derived or approximated further by this project. The lookup
+algorithm in `vedic/tzlookup.py` is a line-by-line reimplementation of
+`tz.js`'s `tzlookup()` function in pure Python -- see that module's
+docstring for the algorithm description and its accuracy caveats.
+
+Do not hand-edit this JSON file; regenerate it from a fresh tarball of the
+npm package if it is ever updated.

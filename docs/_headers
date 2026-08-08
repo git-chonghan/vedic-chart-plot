@@ -1,0 +1,24 @@
+# Cloudflare Pages header rules (this project's deploy target).
+
+# The wheels and ephemeris files carry a content hash in the manifest URL (or,
+# for the .se1 files, a byte count asserted at fetch time by build_wheels.py),
+# so vendor/* can be cached hard -- this is what makes the second visit cheap
+# after the ~9 MB first load (Pyodide runtime aside).
+/vendor/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# ...but NOT the manifest itself. wheels.json is the pointer to those content
+# hashes; if it is immutable the whole cache-busting scheme inverts and a
+# returning visitor is pinned to a stale engine forever, with no way to ever
+# see a fix. It must revalidate. (More specific rules win, and this one
+# follows the wildcard deliberately.)
+/vendor/wheels.json
+  Cache-Control: no-cache, must-revalidate
+
+# Same reasoning: this is what tells you which build you are looking at.
+/build.json
+  Cache-Control: no-cache, must-revalidate
+
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer

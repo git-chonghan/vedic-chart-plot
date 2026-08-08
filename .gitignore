@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+.pytest_cache/
+node_modules/
+browser-shots/
+
+# Cross-build toolchain: emsdk and the Pyodide xbuildenv are ~1GB of downloaded
+# SDK. build_wheels.py fetches them on demand; they are never committed.
+.pyodide-xbuildenv/
+.build-venv/

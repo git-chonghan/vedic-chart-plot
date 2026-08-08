@@ -1,0 +1,131 @@
+"""Tests for prompt.py -- one copyable LLM prompt carrying the engine's
+provenance contract.
+
+All birth data below is synthetic (an arbitrary date/time/place), never a
+real person's, per CLAUDE.md rule 7 / the wiki's privacy rule.
+"""
+
+import datetime
+
+from vedic.chart import cast
+from vedic.config import ChartConfig
+from vedic.prompt import build_prompt
+from vedic.types import BirthInput
+
+_SYNTHETIC_BIRTH = BirthInput(
+    moment=datetime.datetime(1990, 5, 17, 6, 45, 0),
+    tz_name="Asia/Kolkata",
+    latitude=28.6139,
+    longitude=77.2090,
+)
+_MOSEPH = ChartConfig(ephemeris_mode="moseph").validate()
+_CHART = cast(_SYNTHETIC_BIRTH, _MOSEPH)
+
+
+def test_prompt_states_ayanamsa_name_and_numeric_value():
+    """CLAUDE.md rule 2 + the prompt.py contract line."""
+    text = build_prompt(_CHART, birth=_SYNTHETIC_BIRTH)
+    assert "lahiri" in text
+    assert f"{_CHART.ayanamsa_value:.6f}" in text
+
+
+def test_prompt_states_node_mode_and_house_system():
+    text = build_prompt(_CHART)
+    assert "node_mode" in text and "`mean`" in text
+    assert "house_system" in text and "`W`" in text
+
+
+def test_prompt_states_the_three_open_questions_with_reasoning():
+    text = build_prompt(_CHART)
+    # 1. ayanamsa
+    assert "occurs **0 times** in the BPHS" in text
+    assert "horā" in text
+    # 2. house division
+    assert "bhāva-viveka" in text
+    assert "11 Devanagari" in text or "11 in total" in text
+    # 3. diagram layout
+    assert "Varāhamihira" in text
+    assert "North/South/East Indian" in text or "regional drawing" in text
+
+
+def test_prompt_flags_naksatra_arithmetic_as_derived():
+    text = build_prompt(_CHART)
+    assert "trayodaśa" in text
+    assert "13°20'" in text or "13°20'" in text
+    assert "derived" in text.lower()
+
+
+def test_prompt_flags_mercury_17_as_emendation():
+    text = build_prompt(_CHART)
+    assert "nava-candrā" in text
+    assert "sapta-candrā" in text
+    assert "emendation" in text.lower()
+    assert "46.20" in text
+
+
+def test_prompt_states_vimsottari_is_not_the_only_dasa_system():
+    text = build_prompt(_CHART)
+    assert "principal" in text
+    assert "0 occurrences in the Bṛhajjātaka" in text
+    assert "Varāhamihira" in text
+    # must never let the prompt imply Varahamihira endorsed a Vimsottari judgement
+    assert "Never present a" in text or "never" in text.lower()
+
+
+def test_prompt_flags_antardasa_arithmetic_as_standard_practice_not_wiki_stated():
+    text = build_prompt(_CHART)
+    assert "Antardaśā" in text
+    assert "standard" in text.lower()
+    assert "51-65" in text or "51–65" in text
+
+
+def test_prompt_states_dasa_year_length_is_a_builder_choice():
+    text = build_prompt(_CHART)
+    assert "dasa_year_length" in text
+    assert "sidereal_mean" in text
+    assert "weeks" in text
+
+
+def test_prompt_lists_what_is_not_computed():
+    text = build_prompt(_CHART)
+    for item in ("dṛṣṭi", "dignity", "ṣoḍaśavarga", "yoga", "aṣṭakavarga", "āyurdāya"):
+        assert item in text, f"{item!r} missing from the not-computed list"
+
+
+def test_prompt_carries_parasari_vs_jaimini_caution():
+    text = build_prompt(_CHART)
+    assert "Parāśarī" in text
+    assert "Jaimini" in text
+    assert "argalā" in text or "kārakas" in text
+
+
+def test_prompt_includes_grahas_lagna_and_moon_naksatra():
+    text = build_prompt(_CHART)
+    assert chart_lagna_name(_CHART) in text
+    for gp in _CHART.grahas:
+        assert gp.graha.value in text
+    assert _CHART.moon.naksatra.name in text
+
+
+def chart_lagna_name(chart):
+    return chart.lagna.name
+
+
+def test_prompt_includes_dasa_dates():
+    text = build_prompt(_CHART)
+    for md in _CHART.dasa.mahadasas:
+        assert md.graha.value in text
+
+
+def test_prompt_never_states_facts_only_verdicts_it_does_not_have():
+    """Sanity: the prompt should not claim to compute things it doesn't --
+    a light heuristic that the not-computed section actually appears after
+    the mechanical facts, not before them (i.e. it's a genuine disclosure,
+    not buried noise), and that it explicitly instructs the model not to
+    fill the gaps."""
+    text = build_prompt(_CHART)
+    not_computed_idx = text.index("What this engine does NOT compute")
+    grahas_idx = text.index("## 7. Grahas")
+    assert grahas_idx < not_computed_idx
+    assert "do not fill" in text.lower() or "not to fill" in text.lower() or \
+        "fill those gaps" in text.lower()

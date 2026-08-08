@@ -1,0 +1,13 @@
+{
+  "name": "vedic-chart-generator",
+  "private": true,
+  "description": "Dev-only: Pyodide + Playwright, for site_check.mjs and browser_check.mjs. The site itself loads Pyodide from a CDN and needs no npm install.",
+  "scripts": {
+    "site-check": "node site_check.mjs",
+    "browser-check": "node browser_check.mjs"
+  },
+  "dependencies": {
+    "playwright": "1.47.2",
+    "pyodide": "0.27.7"
+  }
+}

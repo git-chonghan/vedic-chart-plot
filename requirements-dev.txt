@@ -1,0 +1,24 @@
+# Dev/test-only tooling -- never imported by the shipped engine (vedic/) or
+# by the site build_wheels.py / build_site.py produce for docs/.
+#
+# pyjhora is AGPL-3.0 (its PyPI trove classifier says MIT, but the embedded
+# licence text and GitHub repo are AGPL -- see CLAUDE.md's licence section).
+# That's compatible with this project's own AGPL-3.0-or-later, but it must
+# stay a *dev-only* dependency, used solely by parity_check.py to diff our
+# output against an independent implementation. It must never be added to
+# pyproject.toml's runtime `dependencies`.
+pytest
+pyjhora==4.8.7
+
+# pyjhora's wheel declares NO `Requires-Dist` at all, yet `jhora/utils.py`
+# imports all of the following at module top level -- so `import jhora` dies
+# with ModuleNotFoundError unless they are installed alongside it. Found by
+# execution, not from its metadata. None of these are used by parity_check.py
+# itself; they exist purely to make pyjhora importable.
+geocoder
+requests
+pytz
+timezonefinder
+geopy
+certifi
+python-dateutil
