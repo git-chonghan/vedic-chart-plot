@@ -1,28 +1,159 @@
 # vedic-chart-plot
 
-A Jyotiṣa (Vedic astrology) chart-casting engine in Python, with an SVG/HTML
-renderer. Sibling to `bazi-generator` and `ziwei-chart-plot` — same shape,
-different physics: astronomy comes from Swiss Ephemeris, rāśi/bhāva/nakṣatra/
-daśā rules come from the wiki at
-`../my-llm-wiki/domains/vedic-astrology/`, and the two are never mixed. See
-`CLAUDE.md` for the full architecture, the source-of-truth split, and the
-non-negotiable rules (in particular: always check `rflags` on ephemeris
-calls, or a missing data file silently degrades every chart with no error).
+A jyotiṣa (Vedic astrology) birth-chart engine and renderer, in Python. It
+computes a D1 *rāśi* (sign) chart, *nakṣatra* (lunar-mansion) and *pāda*
+(quarter) placement, and the Vimśottarī *daśā* (planetary-period) sequence,
+then renders North and South Indian diagrams and exports a Markdown report
+or a copyable LLM prompt. Sibling to `bazi-generator` and `ziwei-chart-plot`
+— same shape, different physics.
 
-## Building the wasm payload
+The deployed site runs this same engine client-side, under Pyodide — see
+[Privacy](#privacy) below.
 
-The site under `docs/` runs the same Python engine as the CLI, under
-Pyodide, rather than a JavaScript port — see `CLAUDE.md`'s Website section
-for why. Unlike the Chinese sibling projects, not every dependency here is a
-pure-Python wheel: `pyswisseph` is a C extension with no emscripten wheel on
-PyPI, so it is cross-compiled from source.
+## Screenshots
+
+North Indian (diamond) layout:
+
+![North Indian chart, diamond layout, with lagna, grahas, and the active ChartConfig stated in the header](assets/chart-north-indian.png)
+
+South Indian (fixed-grid) layout — same chart, same data:
+
+![South Indian chart, fixed grid layout, same birth data as the North Indian screenshot](assets/chart-south-indian.png)
+
+The LLM-prompt export — one self-contained, copyable prompt with verified
+positions, cited rule cards, and an explicit list of what the engine does
+not compute:
+
+![The LLM prompt tab, showing the generated prompt text with birth data, ChartConfig, and the opening framing paragraph](assets/llm-prompt.png)
+
+## What this is, and is not
+
+**Two sources of truth, kept apart on purpose.** Astronomy — planetary
+positions, time, precession — comes from the Swiss Ephemeris and nowhere
+else. *Rāśi*, *bhāva* (house), *nakṣatra* and *daśā* rules come from a
+project wiki that cites classical texts by verse (`BJ` = *Bṛhajjātaka*,
+`BPHS` = *Bṛhat Parāśara Horā Śāstra*), not by line number in some other
+program. Neither side borrows from the other, and every rule in the code
+traces to a specific verse.
+
+**Three things the classical texts do not decide.** *Ayanāṃśa* (the
+sidereal offset), house division, and diagram layout are not settled by any
+source consulted — and that absence was checked, not assumed:
+*ayanāṃśa* occurs 0 times in the *Bṛhat Parāśara Horā Śāstra*; neither
+*Bṛhajjātaka* ch. 20 nor *Bṛhat Parāśara Horā Śāstra* ch. 11 (titled
+*bhāva-viveka*, which sounds promising) specifies a house-division scheme;
+no source consulted attributes any diagram to Varāhamihira or to the
+*Bṛhat Parāśara Horā Śāstra*. Because nothing in the texts picks a default,
+this project doesn't pick a silent one either — *ayanāṃśa*, node mode,
+house system and *daśā* year length are explicit `ChartConfig` fields, and
+every SVG, Markdown report, prompt, and CLI invocation states which were in
+force. A chart that doesn't say which settings produced it is not
+reproducible.
+
+**What it does not compute.** *Dṛṣṭi* (graha-to-graha aspects), dignity
+(exaltation, debilitation, *mūlatrikoṇa*), *ṣoḍaśavarga* (the sixteen
+divisional charts), *yoga* (planetary combinations), *aṣṭakavarga*, and
+*āyurdāya* (longevity calculation) are all out of scope. This is a D1 chart,
+*nakṣatra*/*pāda*, and Vimśottarī *daśā* only — the tool says so in its own
+output rather than implying completeness.
+
+**It is a research and self-exploration tool**, not a consultation. Where
+the output touches interpretation, it is framed as one system's view — "in
+the Parāśarī system…" — rather than asserted as settled fact. This mirrors
+the wiki's own "attribute, don't assert" convention, and it matters more
+here than in most software projects: astrology is a tradition people hold
+real beliefs about, and this project's job is to compute the mechanics
+correctly and cite where each rule comes from, not to make claims on the
+tradition's behalf.
+
+### Privacy
+
+The site runs the Python engine directly in the browser via Pyodide — there
+is no server-side component and no JavaScript port of the astrology (a port
+would be a second implementation to keep correct, and the whole correctness
+story here rests on there being one). Birth data lives only in the device's
+memory while the page is open; it is never uploaded, written to a server,
+or logged. The only network requests the page makes are for the Pyodide
+runtime and the site's own vendored assets (engine wheel, Swiss Ephemeris
+data, map library) — and, only after the user explicitly opens the location
+picker, OpenStreetMap map tiles and Nominatim place search.
+
+## Quick start
+
+Requires Python 3.11+.
 
 ```bash
-python build_wheels.py            # build/fetch the third-party payload
-python build_wheels.py --force    # ignore all caches and redo everything
+pip install -e .
 ```
 
-This produces, under `docs/vendor/`:
+Cast a chart as a Markdown report (the default format):
+
+```bash
+python -m vedic 1990-05-17 06:45 --tz Asia/Kolkata --latitude 28.6139 --longitude 77.2090
+```
+
+As a self-contained LLM prompt:
+
+```bash
+python -m vedic 1990-05-17 06:45 --tz Asia/Kolkata --latitude 28.6139 --longitude 77.2090 \
+    --format prompt
+```
+
+As a standalone South Indian SVG diagram, written to a file:
+
+```bash
+python -m vedic 1990-05-17 06:45 --tz Asia/Kolkata --latitude 28.6139 --longitude 77.2090 \
+    --format svg --style south --out chart.svg
+```
+
+All dates in examples are synthetic — see [Testing](#testing) for why real
+birth data never appears in this repository.
+
+By default the CLI expects the bundled Swiss Ephemeris `.se1` files on
+`swisseph`'s configured path; point `--ephe-path` at a directory containing
+`sepl_*.se1`/`semo_*.se1` (for example `docs/vendor/ephe`, once the site has
+been built — see below) if it can't find them, or the engine will refuse to
+run rather than silently degrade to the lower-precision Moshier ephemeris.
+
+As a library:
+
+```python
+from vedic.chart import cast
+from vedic.types import BirthInput
+import datetime
+
+birth = BirthInput(
+    moment=datetime.datetime(1990, 5, 17, 6, 45),
+    tz_name="Asia/Kolkata",
+    latitude=28.6139,
+    longitude=77.2090,
+)
+chart = cast(birth, ephe_path="docs/vendor/ephe")
+chart.lagna       # RasiPlacement
+chart.grahas       # per-planet placements
+```
+
+`vedic/render.py` (`to_svg`), `vedic/markdown.py` (`to_markdown`) and
+`vedic/prompt.py` (`build_prompt`) each take the resulting `Chart` and
+produce one of the three output formats above.
+
+## Building the site
+
+The site under `docs/` runs the same Python engine as the CLI, under
+Pyodide, rather than a JavaScript port. Unlike the Chinese sibling
+projects, not every dependency here is a pure-Python wheel: `pyswisseph` is
+a C extension with no emscripten wheel on PyPI, so it is cross-compiled
+from source. The build is split into two scripts with very different cost
+profiles:
+
+```bash
+python build_wheels.py            # expensive, rarely-run: third-party payload
+python build_wheels.py --force    # ignore all caches and redo everything
+
+python build_site.py              # cheap, run after every engine/docs edit
+```
+
+`build_wheels.py` produces, under `docs/vendor/`:
 
 - `pyswisseph-2.10.3.2-cp312-cp312-pyodide_2024_0_wasm32.whl` — cross-compiled
   from the `astrorigin/pyswisseph` git tag `v2.10.03.2` (PyPI ships no sdist
@@ -36,15 +167,74 @@ This produces, under `docs/vendor/`:
   cache-busting query strings (`docs/_headers` marks `vendor/*` immutable
   for a year; a wheel's filename does not change when its contents do).
 
-Every pin in `build_wheels.py` is load-bearing and explained in its module
-docstring — read it before changing any version number there.
+`build_site.py` wheels up `vedic/` itself (pure Python, a few seconds),
+merges it into that same manifest, and writes `docs/build.json`. It is
+meant to be run on every engine change; `build_wheels.py` is the expensive
+half and should rarely need to run again once its cache is warm.
 
-This script is deliberately the *expensive, rarely-run* half of the site
-build. The sibling `build_site.py` (added later, alongside `vedic/`) wheels
-up the engine itself and appends it to the same manifest; it is cheap and
-meant to be run on every engine change, so the two stay separate scripts.
+Two pins here are load-bearing and easy to get wrong:
+
+- **`USE_LEGACY_PLATFORM=1` is mandatory** when building `pyswisseph`.
+  Without it, `pyodide-build` 0.39 emits a `pyemscripten_*_wasm32` tag that
+  Pyodide 0.27.7's micropip does not recognise — the wheel **builds
+  successfully and then fails to install**, with an error that does not
+  point at the fix.
+- The wasm wheel's platform ABI tag is welded to the exact Pyodide/Emscripten
+  pair it was built against (`pyodide-build==0.39.0`, xbuildenv `0.27.7`,
+  emsdk `3.1.58`). **A Pyodide version bump on the site requires a full
+  rebuild** of this wheel — the old one is rejected by micropip at page-load
+  time with a version-mismatch `ValueError`.
+
+Every pin in `build_wheels.py` is explained in its own module docstring;
+read that before changing any version number there.
+
+## Testing
+
+```bash
+PYTHONPATH=. python3 -m pytest -q       # 217 unit tests
+.venv/bin/python parity_check.py        # cross-engine diff vs pyjhora
+node site_check.mjs                     # site bridge under real Pyodide
+node browser_check.mjs                  # the real page in headless Chromium
+```
+
+The unit suite mirrors verification checklists in the wiki pages, but it
+cannot catch a systematic misreading of a rule — the tests and the engine
+were written from the same wiki pages, so a shared misunderstanding would
+pass both. `parity_check.py` is the guard against that class of error: it
+diffs this engine's output against **`pyjhora`**, a Python port of JHora
+written by other people from other sources (P.V.R. Narasimha Rao's book,
+not this project's wiki). It has already settled two textual questions
+that the wiki page itself flagged as open: the *Bṛhat Parāśara Horā
+Śāstra* 46.15 emendation (the transmitted text prints Mercury's daśā
+length as 19 years twice; internal evidence suggests 17, and pyjhora
+agrees), and the ÷9 remainder-to-lord convention for the Vimśottarī
+starting lord.
+
+`site_check.mjs` runs the engine inside a real Pyodide instance to catch
+anything that only breaks under wasm. `browser_check.mjs` drives the actual
+page in headless Chromium at desktop and phone viewports, checking for
+layout breakage, console errors, and stale output after an edit — it is
+also what produced the screenshots above (`npx playwright install
+chromium` is needed once).
 
 ## Licence
 
-AGPL-3.0-or-later — see `LICENSE` and `CLAUDE.md`'s licence section for what
-that implies for contributions and dependencies.
+**AGPL-3.0-or-later.** The Swiss Ephemeris is dual-licensed AGPL /
+commercial, and this project takes the free option — which requires that
+the corresponding source be made available to anyone who uses the software
+over a network, including the deployed site. That's satisfied by this
+repository being public.
+
+`pyjhora` (used only by `parity_check.py`, for the independent-implementation
+diff above) is itself AGPL-3.0 and is a **dev-only** dependency — it is
+never imported by the shipped engine in `vedic/`.
+
+Also bundled:
+
+- Timezone-boundary lookup data ported from `@photostructure/tz-lookup`
+  (CC0-1.0), itself derived from Evan Siroky's `timezone-boundary-builder`.
+- [Leaflet](https://leafletjs.com/) (BSD-2-Clause), vendored under
+  `docs/lib/leaflet/` for the opt-in location picker.
+
+See `LICENSE` and `CLAUDE.md`'s licence section for the full text and what
+it implies for contributions and dependencies.
