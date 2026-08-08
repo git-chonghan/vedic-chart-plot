@@ -37,7 +37,7 @@ h1 { font-size: 1.35rem; margin: 0; }
 .layout { display: grid; gap: 20px; grid-template-columns: 340px 1fr; align-items: start; }
 /* A grid track's min-width defaults to auto, so a wide child (the SVG chart)
    widens the track and the whole page scrolls sideways -- #chart's own
-   overflow-x never gets a chance. Same fix as the ziwei sibling. */
+   overflow-x never gets a chance. Same fix as the sibling project's site. */
 .layout > * { min-width: 0; }
 @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
@@ -59,7 +59,7 @@ input:focus-visible, select:focus-visible, button:focus-visible {
 input[type="date"], input[type="time"] { -webkit-appearance: none; appearance: none; }
 input, select, textarea { max-width: 100%; min-width: 0; }
 /* Date/time and latitude/longitude are never placed side by side, for the
-   same reason as the ziwei sibling: a native date/time control has a
+   same reason as the sibling project's site: a native date/time control has a
    browser- and locale-dependent minimum width that ignores width:100% (measured
    176px in headless Chromium), and the form column is 340px on desktop. */
 .row { display: grid; grid-template-columns: 1fr; gap: 0; }

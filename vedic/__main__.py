@@ -7,8 +7,8 @@
         --format svg --style south --out chart.svg
 
 Nothing is stored: the birth data lives only in the process and in whatever
-file `--out` points at. Follows the sibling `ziwei-chart-plot`'s `__main__.py`
-for argument style and output conventions.
+file `--out` points at. Follows the sibling chart-casting project's
+`__main__.py` for argument style and output conventions.
 
 SVG output is an optional code path: `vedic/render.py` is imported lazily,
 only when `--format svg` is actually requested, and a missing/broken renderer

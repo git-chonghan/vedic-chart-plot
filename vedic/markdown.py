@@ -1,7 +1,7 @@
 """Render a cast `Chart` (and its Vimśottarī daśā) as a Markdown report.
 
 Companion to `render.to_svg`: the SVG is for looking at, this is for reading,
-diffing and pasting into notes. Matches the sibling `ziwei-chart-plot` repo's
+diffing and pasting into notes. Matches the sibling chart-casting project's
 `markdown.py`, whose deliverable is likewise a self-describing Markdown
 report.
 

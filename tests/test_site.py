@@ -326,8 +326,9 @@ def test_page_exposes_every_config_flag_the_bridge_reads():
 
 
 def test_page_requires_both_coordinates_and_a_timezone():
-    """Unlike ziwei, this engine cannot cast any chart at all without both
-    coordinates -- see CLAUDE.md's Website section."""
+    """Unlike the predecessor project this site is ported from, this engine
+    cannot cast any chart at all without both coordinates -- see CLAUDE.md's
+    Website section."""
     html = INDEX.read_text("utf-8")
     for field in ("latitude", "longitude"):
         block = html.split(f'id="{field}"')[1].split(">")[0]
@@ -498,11 +499,12 @@ def test_map_picker_is_opt_in():
 
 
 def test_map_picker_captures_both_coordinates_not_just_longitude():
-    """The required change from the ziwei sibling: a Vedic chart needs both
-    latitude and longitude (swe_houses_ex takes both -- the lagna and house
-    cusps are a real function of latitude), so unlike ziwei's `place()` --
-    which deliberately discards latitude because true solar time there only
-    needs longitude -- this port must write both fields."""
+    """The required change from the predecessor project this is ported from:
+    a Vedic chart needs both latitude and longitude (swe_houses_ex takes
+    both -- the lagna and house cusps are a real function of latitude), so
+    unlike that predecessor's `place()` -- which deliberately discards
+    latitude because true solar time there only needs longitude -- this
+    port must write both fields."""
     picker = MAP_PICKER.read_text("utf-8")
     place_body = picker.split("function place(lat, lng)")[1].split("\n  function ")[0]
     assert '$("latitude")' in place_body
@@ -510,10 +512,10 @@ def test_map_picker_captures_both_coordinates_not_just_longitude():
     assert "latField.value" in place_body and "lngField.value" in place_body
 
 
-def test_map_picker_does_not_carry_the_stale_ziwei_copy():
-    """The ziwei sibling's status text ('latitude not used: true solar time
-    needs only longitude') is factually wrong here and must not survive a
-    naive port."""
+def test_map_picker_does_not_carry_the_stale_predecessor_copy():
+    """The predecessor project's status text ('latitude not used: true solar
+    time needs only longitude') is factually wrong here and must not survive
+    a naive port."""
     picker = MAP_PICKER.read_text("utf-8")
     assert "纬度不用" not in picker
     assert "not used" not in picker.lower()
@@ -537,7 +539,8 @@ def test_search_is_debounced_to_respect_nominatim():
 
 
 def test_map_picker_provides_manual_entry_fallback():
-    """Unlike ziwei (which degrades gracefully without the map), this engine
+    """Unlike the predecessor project (which degrades gracefully without the
+    map), this engine
     cannot produce any chart at all without coordinates, so the latitude/
     longitude number fields must exist and work independently of the map --
     already covered by test_page_requires_both_coordinates_and_a_timezone,

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Cross-check this engine against an independent implementation (`pyjhora`).
 
-Why this exists: every test in `tests/` reads the same wiki pages
-(`/home/ubuntu/git-repo/my-llm-wiki/domains/vedic-astrology/`) the engine was
-written from, so a systematic misreading of a rule passes all of them.
+Why this exists: every test in `tests/` reads the same pages of the
+project's private research wiki that the engine was written from, so a
+systematic misreading of a rule passes all of them.
 `pyjhora` is a Python port of JHora written by other people, from a different
 source lineage (P.V.R. Narasimha Rao's book, not our wiki) -- it is the only
 guard against that class of error. See CLAUDE.md's "Parity" section.

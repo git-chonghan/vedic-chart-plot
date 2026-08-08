@@ -1,7 +1,7 @@
 # Verification record
 
-Evidence trail for the verification checklists in the project wiki
-(`my-llm-wiki/domains/vedic-astrology/`). Each wiki `engine` page ends with a checklist
+Evidence trail for the verification checklists in the project's private research wiki.
+Each wiki `engine` page ends with a checklist
 saying what must be cross-checked against an independent implementation before the page is
 relied on. This file records what was actually done, so the claims are auditable rather than
 asserted.

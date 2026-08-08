@@ -10,9 +10,9 @@ Bṛhajjātaka altogether) and `dasa_year_length` (BPHS 46.15-16 never states ho
 many days make up a daśā "year"). A sixth field, `ephemeris_mode`, is not a
 jyotiṣa question at all but an engineering one -- see its own docstring.
 
-Rule of thumb, inherited from the `ziwei` sibling: if a divergence is
-documented in a source, it belongs here as a flag. If it is not documented, it
-does not belong here at all -- hard-code it.
+Rule of thumb, inherited from a sibling chart-casting project: if a divergence
+is documented in a source, it belongs here as a flag. If it is not documented,
+it does not belong here at all -- hard-code it.
 
 This module must **not** import `swisseph` -- see the ephemeris boundary in
 CLAUDE.md. The string values below are translated into `SE_SIDM_*` /

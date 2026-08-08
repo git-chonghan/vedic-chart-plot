@@ -4,8 +4,7 @@ A jyotiṣa (Vedic astrology) birth-chart engine and renderer, in Python. It
 computes a D1 *rāśi* (sign) chart, *nakṣatra* (lunar-mansion) and *pāda*
 (quarter) placement, and the Vimśottarī *daśā* (planetary-period) sequence,
 then renders North and South Indian diagrams and exports a Markdown report
-or a copyable LLM prompt. Sibling to `bazi-generator` and `ziwei-chart-plot`
-— same shape, different physics.
+or a copyable LLM prompt.
 
 The deployed site runs this same engine client-side, under Pyodide — see
 [Privacy](#privacy) below.
@@ -31,10 +30,15 @@ not compute:
 **Two sources of truth, kept apart on purpose.** Astronomy — planetary
 positions, time, precession — comes from the Swiss Ephemeris and nowhere
 else. *Rāśi*, *bhāva* (house), *nakṣatra* and *daśā* rules come from a
-project wiki that cites classical texts by verse (`BJ` = *Bṛhajjātaka*,
-`BPHS` = *Bṛhat Parāśara Horā Śāstra*), not by line number in some other
-program. Neither side borrows from the other, and every rule in the code
-traces to a specific verse.
+private research wiki maintained alongside this project, which cites
+classical texts by verse (`BJ` = *Bṛhajjātaka*, `BPHS` = *Bṛhat Parāśara
+Horā Śāstra*), not by line number in some other program. The wiki stays
+private because it holds a restricted-licence source text, but a reader of
+this repository loses nothing essential by not having it: those verse
+references are independently checkable against public editions of the
+Sanskrit sources, and every rule in the code carries its own verse
+citation in a comment. Neither side borrows from the other, and every rule
+in the code traces to a specific verse.
 
 **Three things the classical texts do not decide.** *Ayanāṃśa* (the
 sidereal offset), house division, and diagram layout are not settled by any
@@ -140,11 +144,11 @@ produce one of the three output formats above.
 ## Building the site
 
 The site under `docs/` runs the same Python engine as the CLI, under
-Pyodide, rather than a JavaScript port. Unlike the Chinese sibling
-projects, not every dependency here is a pure-Python wheel: `pyswisseph` is
-a C extension with no emscripten wheel on PyPI, so it is cross-compiled
-from source. The build is split into two scripts with very different cost
-profiles:
+Pyodide, rather than a JavaScript port. That normally requires every
+dependency to be a pure-Python wheel, since those are the only ones
+`micropip` can install — but `pyswisseph` is a C extension with no
+emscripten wheel on PyPI, so it is cross-compiled from source here. The
+build is split into two scripts with very different cost profiles:
 
 ```bash
 python build_wheels.py            # expensive, rarely-run: third-party payload

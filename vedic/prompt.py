@@ -1,7 +1,7 @@
 """Build one self-contained prompt for the user to paste into their own LLM.
 
-Same shape as the sibling `ziwei-chart-plot`'s `prompt.py`: no API, no key, no
-network -- the prompt is text the user copies themselves. Privacy is
+Same shape as the sibling chart-casting project's `prompt.py`: no API, no
+key, no network -- the prompt is text the user copies themselves. Privacy is
 unchanged; nothing here is transmitted anywhere by this module.
 
 **The core split this project rests on** (CLAUDE.md's contract line for this
@@ -268,7 +268,7 @@ def build_prompt(
     the provenance grade of every rule this engine leans on; and the
     explicit "not computed" list -- per this module's contract (see the
     module docstring). There is no `facts_only` toggle here, unlike the
-    `ziwei` sibling's prompt builder: this engine computes mechanical facts
+    sibling project's prompt builder: this engine computes mechanical facts
     only (no pattern/verdict layer exists yet to optionally suppress).
     """
     config = chart.config

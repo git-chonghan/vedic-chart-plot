@@ -10,8 +10,10 @@ script downloads ~310 MB of Emscripten SDK and compiles a C extension for
 wasm32; `build_site.py` should never have to pay that price just because a
 rule in `vedic/rasi.py` changed.
 
-Why this script exists at all: unlike ziwei's dependencies, `pyswisseph` is
-not a pure-Python package. It is a CPython C extension wrapping the Swiss
+Why this script exists at all: running an engine under Pyodide normally
+requires every dependency to be a pure-Python (`py3-none-any`) wheel, since
+those are the only ones `micropip` can install. `pyswisseph` is not one. It
+is a CPython C extension wrapping the Swiss
 Ephemeris C library, and neither PyPI nor Pyodide's own package index ships
 an emscripten/wasm32 wheel for it. So we cross-compile it ourselves, once,
 and vendor the result -- the same way a native project vendors a prebuilt
@@ -442,7 +444,7 @@ def fetch_tzdata(force):
 # Step: manifest
 # ---------------------------------------------------------------------------
 def write_manifest():
-    # Follows ziwei-chart-plot/build_site.py's pattern exactly: docs/_headers
+    # Follows the sibling project's build_site.py's pattern exactly: docs/_headers
     # marks vendor/* immutable for a year, and a wheel's filename does not
     # change when its contents do (pyswisseph's tag is fixed by its git tag,
     # tzdata's by its upstream release) -- so without a content-keyed query

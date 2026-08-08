@@ -8,11 +8,11 @@
 // visitor who never presses it causes zero extra requests, and the button
 // says what pressing it does.
 //
-// SCOPE, AND THE ONE DELIBERATE DIVERGENCE FROM THE SIBLING PROJECT. The
-// ziwei-chart-plot sibling this file is ported from deliberately discards
-// latitude -- its version of `place()` writes only longitude, because true
-// solar time there depends on longitude, date and UTC offset alone. That is
-// specific to Chinese solar-time conventions and does NOT hold here: a
+// SCOPE, AND THE ONE DELIBERATE DIVERGENCE FROM THE ORIGINAL. The earlier
+// version of this file, written for a true-solar-time correction,
+// deliberately discards latitude -- its `place()` writes only longitude,
+// because true solar time depends on longitude, date and UTC offset alone.
+// That reasoning is sound there and does NOT hold here: a
 // Vedic chart needs the ascendant (lagna) and house cusps, both of which are
 // a real function of latitude (swe_houses_ex takes latitude and longitude
 // both -- see vedic/ephemeris.py). So this port captures and writes BOTH
@@ -85,7 +85,7 @@
 
     // Four decimals -- about 10m, far finer than anything that moves a
     // rasi/bhava boundary. Both coordinates are written; see the module
-    // docstring for why (unlike the ziwei sibling) latitude is not discarded.
+    // docstring for why (unlike the predecessor project) latitude is not discarded.
     var roundedLat = Math.round(lat * 10000) / 10000;
     var roundedLng = Math.round(lng * 10000) / 10000;
     var latField = $("latitude");

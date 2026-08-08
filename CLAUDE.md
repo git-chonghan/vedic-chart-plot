@@ -1,20 +1,24 @@
 # CLAUDE.md
 
 Jyotiṣa (Vedic astrology) chart-casting engine in Python, with an SVG/HTML renderer.
-Sibling to `bazi-generator` and `ziwei-chart-plot`; same shape, different physics.
 
 ## Source of truth — and there are two of them
 
-This project has a split that the Chinese siblings do not. Keep the halves apart.
+Unlike a purely table-driven divination system, jyotiṣa needs real astronomy as well as
+rules. That gives this project two authorities rather than one. Keep the halves apart.
 
 | Layer | Authority | Never taken from |
 |---|---|---|
 | **Astronomy** — positions, time, precession | Swiss Ephemeris | the wiki, memory, or classical algorithms |
-| **Jyotiṣa rules** — rāśi, bhāva, nakṣatra, daśā | the wiki at `/home/ubuntu/git-repo/my-llm-wiki/domains/vedic-astrology/` | Swiss Ephemeris, other software, memory |
+| **Jyotiṣa rules** — rāśi, bhāva, nakṣatra, daśā | a private research wiki maintained alongside this project | Swiss Ephemeris, other software, memory |
 
-Never invent a rule from memory — every rule must trace to a wiki page, and the wiki in turn
-cites classical texts **by verse** (`BJ 2.01` = Bṛhajjātaka ch. 2 v. 1; `BPHS 46.15`), never
-by line number in a source file. Cite the same way in code comments.
+The wiki is private — it holds a restricted-licence source text and cannot be published — but
+nothing essential is lost by not having it, because it cites classical texts **by verse**
+(`BJ 2.01` = Bṛhajjātaka ch. 2 v. 1; `BPHS 46.15`), never by line number in a source file, and
+those verse references are independently checkable against public editions of the Sanskrit
+sources. Every rule in this codebase carries its verse citation in a comment for exactly this
+reason. Never invent a rule from memory — every rule must trace to a wiki page, and cite the
+same way in code comments.
 
 Pages that matter, in order of usefulness:
 
@@ -49,8 +53,9 @@ Three things a chart plotter must choose, which no source in the domain settles.
 
 - `vedic/types.py` — `BirthInput` → `ChartMoment` → `Chart`.
 - `vedic/config.py` — `ChartConfig`, one field per documented open question, with
-  `validate()` so typos fail loudly. Rule of thumb, inherited from ziwei: if a divergence is
-  documented in a source, it belongs here as a flag. If it is not documented, hard-code it.
+  `validate()` so typos fail loudly. Rule of thumb, inherited from a predecessor project: if a
+  divergence is documented in a source, it belongs here as a flag. If it is not documented,
+  hard-code it.
 
 - **`vedic/ephemeris.py` is the only module that may import `swisseph`.** Everything
   downstream sees sidereal longitudes and speeds and nothing else — no Julian days, no
@@ -123,9 +128,9 @@ other people from other sources (P.V.R. Narasimha Rao's book, not our wiki).
 tests assume Lahiri), and `_use_true_nodes_for_rahu_ketu = True` (not mean, which is what
 Indian practice predominantly uses). Set both explicitly or every chart will diff.
 
-Also inherited from ziwei's hard-won experience: **the battery must stride across the full
-date range.** A truncated range once covered about five birth years and never reached the
-case that mattered.
+Also inherited from a predecessor project's hard-won experience: **the battery must stride
+across the full date range.** A truncated range once covered about five birth years and never
+reached the case that mattered.
 
 Two wiki blockers are settled by parity rather than by more reading:
 - **BPHS 46.15 Mercury = 17.** The transmitted text prints *nava-candrā* (19) twice; the wiki
@@ -137,10 +142,11 @@ Two wiki blockers are settled by parity rather than by more reading:
 ## Website
 
 `docs/` runs the same engine under Pyodide — no JS port, deliberately, for the same reason as
-ziwei: a port would be a second implementation to verify, and this project's correctness
-story rests on there being one. Birth data never leaves the device.
+a predecessor project: a port would be a second implementation to verify, and this project's
+correctness story rests on there being one. Birth data never leaves the device.
 
-Unlike ziwei, **not every dependency is a pure-Python wheel.** `pyswisseph` is a C extension
+Unlike that predecessor project, **not every dependency is a pure-Python wheel.** `pyswisseph`
+is a C extension
 with no emscripten wheel on PyPI and no entry in Pyodide's package index, so we build it
 ourselves. `build_wheels.py` does this. The pins are load-bearing:
 

@@ -49,8 +49,8 @@ the sign is not otherwise fixed there.
 
 ## SVG constraints -- read before touching colour code
 
-Mirrors `ziwei/render.py`'s hard-won constraints (same reasoning applies
-here verbatim):
+Mirrors the sibling project's `render.py`'s hard-won constraints (same
+reasoning applies here verbatim):
 
 * **Standalone.** Must render correctly in `cairosvg`, an image viewer, or
   pasted into a document -- not just a browser. That rules out CSS
@@ -138,9 +138,9 @@ AYANAMSA_DISPLAY = {
 }
 NODE_MODE_DISPLAY = {"mean": "mean node", "true": "true node"}
 
-# Light-mode literals, mirrored by the dark-mode CSS rules below (ziwei
-# render.py's pattern: no CSS custom properties anywhere -- see module
-# docstring's "SVG constraints").
+# Light-mode literals, mirrored by the dark-mode CSS rules below (the
+# sibling project's render.py's pattern: no CSS custom properties anywhere --
+# see module docstring's "SVG constraints").
 LIGHT = {
     "surface": "#fcfcfb",
     "cell": "#ffffff",
@@ -526,8 +526,8 @@ def _scoped(rules, scope):
 
 # Light mode rides entirely on presentation attributes above; this
 # stylesheet carries only the dark-mode override -- see module docstring's
-# "SVG constraints" (identical reasoning to ziwei/render.py, no CSS
-# var()). A renderer with no CSS support (cairosvg, many PDF pipelines)
+# "SVG constraints" (identical reasoning to the sibling project's render.py,
+# no CSS var()). A renderer with no CSS support (cairosvg, many PDF pipelines)
 # never matches these rules and falls through to the correct light-mode
 # attributes.
 _STYLE = (
