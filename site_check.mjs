@@ -73,7 +73,7 @@ if (!bridgeMatch) {
 const BRIDGE = bridgeMatch[1];
 
 const wheelsManifest = JSON.parse(
-  fs.readFileSync(path.join(DOCS, "vendor", "wheels.json"), "utf8")
+  fs.readFileSync(path.join(DOCS, "wheels.json"), "utf8")
 );
 
 const SPEC = {

@@ -229,9 +229,11 @@ async function boot() {
     await pyodide.loadPackage("micropip");
     // no-cache, belt and braces: the manifest names the content hashes, so a
     // stale copy pins this page to a stale engine. docs/_headers says the
-    // same thing server-side; this covers a cache that ignores it.
+    // same thing server-side; this covers a cache that ignores it. The
+    // manifest lives at wheels.json (not vendor/wheels.json) so the
+    // /vendor/* immutable rule can never apply to it.
     const wheels = await (
-      await fetch("vendor/wheels.json", { cache: "no-cache" })
+      await fetch("wheels.json", { cache: "no-cache" })
     ).json();
     const micropip = pyodide.pyimport("micropip");
     // pyswisseph and tzdata before the engine wheel (alphabetical order in

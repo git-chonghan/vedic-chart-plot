@@ -167,9 +167,15 @@ python build_site.py              # cheap, run after every engine/docs edit
 - `ephe/sepl_18.se1`, `ephe/semo_18.se1` — Swiss Ephemeris data files
   (Sun/Mercury…Pluto and Moon, 1801–2400 CE). Without these, Swiss Ephemeris
   silently falls back to the lower-precision Moshier method.
-- `wheels.json` — a manifest of the vendored wheels with content-keyed
-  cache-busting query strings (`docs/_headers` marks `vendor/*` immutable
-  for a year; a wheel's filename does not change when its contents do).
+
+It also writes `docs/wheels.json` — deliberately *outside* `docs/vendor/` —
+a manifest of the vendored wheels with content-keyed cache-busting query
+strings (`docs/_headers` marks `vendor/*` immutable for a year; a wheel's
+filename does not change when its contents do). The manifest cannot live
+under `docs/vendor/` itself: Cloudflare Pages appends the headers of every
+rule that matches a path rather than letting a more specific rule override
+a broader one, so nesting it under the immutable `/vendor/*` rule would
+ship `immutable` and `no-cache` on the same response.
 
 `build_site.py` wheels up `vedic/` itself (pure Python, a few seconds),
 merges it into that same manifest, and writes `docs/build.json`. It is

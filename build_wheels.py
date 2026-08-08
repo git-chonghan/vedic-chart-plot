@@ -115,7 +115,8 @@ import urllib.error
 import urllib.request
 
 ROOT = pathlib.Path(__file__).parent
-VENDOR = ROOT / "docs" / "vendor"
+DOCS = ROOT / "docs"
+VENDOR = DOCS / "vendor"
 EPHE_DIR = VENDOR / "ephe"
 
 BUILD_VENV = ROOT / ".build-venv"
@@ -452,13 +453,22 @@ def write_manifest():
     # pinned to the stale copy indefinitely. The query string busts the
     # cache while leaving the path (and therefore the wheel name micropip
     # parses) intact.
+    #
+    # The manifest itself lives at docs/wheels.json, *outside* docs/vendor/ --
+    # not vendor/wheels.json -- so /vendor/* 's immutable rule in docs/_headers
+    # cannot match it (Cloudflare Pages appends the headers of every matching
+    # rule rather than letting a more specific one override, so a nested
+    # no-cache rule would ship "immutable" and "no-cache" on the same
+    # response). Only this file's own path may govern its caching. The wheel
+    # entries inside it still point at vendor/... -- only the manifest's own
+    # location moved.
     wheels = sorted(p.name for p in VENDOR.glob("*.whl"))
     entries = []
     for name in wheels:
         digest = hashlib.sha256((VENDOR / name).read_bytes()).hexdigest()[:12]
         entries.append(f'  "vendor/{name}?v={digest}"')
 
-    manifest = VENDOR / "wheels.json"
+    manifest = DOCS / "wheels.json"
     manifest.write_text("[\n" + ",\n".join(entries) + "\n]\n", encoding="utf-8")
     return manifest, wheels
 

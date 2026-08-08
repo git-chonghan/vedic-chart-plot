@@ -10,9 +10,17 @@
 # ...but NOT the manifest itself. wheels.json is the pointer to those content
 # hashes; if it is immutable the whole cache-busting scheme inverts and a
 # returning visitor is pinned to a stale engine forever, with no way to ever
-# see a fix. It must revalidate. (More specific rules win, and this one
-# follows the wildcard deliberately.)
-/vendor/wheels.json
+# see a fix. It must revalidate.
+#
+# Cloudflare Pages does NOT let a more specific rule override a broader one:
+# it APPENDS the headers of every rule whose path matches, so a nested
+# /vendor/wheels.json no-cache rule underneath /vendor/* would ship both
+# "immutable" and "no-cache" on the same response, with precedence between
+# them left to whatever cache is looking at it. That is precisely the cache
+# inversion this rule exists to prevent, so the manifest is not nested under
+# /vendor/* at all -- it lives at docs/wheels.json, outside the wildcard's
+# reach, exactly like /build.json below.
+/wheels.json
   Cache-Control: no-cache, must-revalidate
 
 # Same reasoning: this is what tells you which build you are looking at.

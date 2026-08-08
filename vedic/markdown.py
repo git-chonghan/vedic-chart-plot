@@ -26,6 +26,8 @@ making the normalisation visible is what lets a reader audit it.
 """
 
 import dataclasses
+import datetime
+import zoneinfo
 
 from . import __version__
 from .dasa import jd_to_datetime
@@ -59,6 +61,17 @@ _DASA_YEAR_LENGTH_LABEL = {
     "civil_360": "360.0 days (civil/savana year)",
     "tropical_365_25": "365.25 days (Julian calendar year)",
 }
+# rasi.py's RASI_QUALITY values (rule 6: those are stable ASCII identifiers,
+# depended on by tests and callers, and must not change) are not the IAST the
+# wiki and this module's own prose use when *displaying* them -- "dvisvabhava"
+# has no macron, matching neither wiki convention nor this module's heading.
+# Display-only mapping, mirrors the wiki's own convention: ASCII in
+# filenames/identifiers, diacritics in displayed titles.
+_RASI_QUALITY_LABEL = {
+    "cara": "cara",
+    "sthira": "sthira",
+    "dvisvabhava": "dvisvabhāva",
+}
 
 
 def _dms(degrees_in_sign: float) -> str:
@@ -78,6 +91,34 @@ def _dms(degrees_in_sign: float) -> str:
 def _utc_str(jd: float) -> str:
     dt = jd_to_datetime(jd)
     return dt.strftime("%Y-%m-%d %H:%M:%S UTC")
+
+
+def _dasa_tz_name(birth: BirthInput | None) -> str | None:
+    """The zone daśā boundary dates should be read in: the birth's own IANA
+    zone, when `to_markdown` was given a `BirthInput` carrying `tz_name`
+    (rather than a raw `utc_offset_hours`, or no birth at all) -- else
+    `None`, meaning callers must fall back to UT and say so explicitly."""
+    if birth is not None and birth.tz_name is not None:
+        return birth.tz_name
+    return None
+
+
+def _dasa_date_str(jd: float, tz_name: str | None) -> str:
+    """A daśā boundary as a calendar date only -- no time-of-day.
+
+    Two reasons, both from the wiki's own dasa.md and this module's own
+    disclaimer in `_dasa_section`: (1) the daśā-year-length convention is a
+    builder's choice that shifts every boundary by *weeks* over a
+    multi-decade span, so a clock time would print false precision the
+    method does not have; (2) it is resolved into `tz_name` -- the birth's
+    own civil frame, when known -- rather than left in UT, because the date
+    a reader actually checks a daśā transition against is the one on their
+    own calendar, not a UTC one they never entered.
+    """
+    dt = jd_to_datetime(jd).replace(tzinfo=datetime.timezone.utc)
+    if tz_name is not None:
+        dt = dt.astimezone(zoneinfo.ZoneInfo(tz_name))
+    return dt.strftime("%Y-%m-%d")
 
 
 def _birth_section(chart: Chart, birth: BirthInput | None) -> str:
@@ -206,31 +247,38 @@ def _rasi_reference_table(chart: Chart) -> str:
         if i == moon_idx:
             marks.append("Moon")
         mark = ", ".join(marks)
+        quality_label = _RASI_QUALITY_LABEL.get(RASI_QUALITY[i], RASI_QUALITY[i])
         rows.append(
-            f"| {RASI_NAMES[i]} | {RASI_LORDS[i].value} | {RASI_QUALITY[i]} "
+            f"| {RASI_NAMES[i]} | {RASI_LORDS[i].value} | {quality_label} "
             f"| {RASI_TRIKONA[i]} | {mark} |"
         )
     return (
         "## Rāśi lords and qualities\n\n"
-        "Sign lordships (BJ 1.06), *cāra*/*sthira*/*dvisvabhāva* quality and "
+        "Sign lordships (BJ 1.06), *cara*/*sthira*/*dvisvabhāva* quality and "
         "trikoṇa (trine) grouping (BJ 1.11), for reference.\n\n" + "\n".join(rows)
     )
 
 
-def _antardasa_table(mahadasa) -> str:
+def _antardasa_table(mahadasa, tz_name: str | None) -> str:
     rows = ["| Antardaśā lord | Start | End | Years |", "|---|---|---|---|"]
     for antar in mahadasa.antardasas:
         rows.append(
-            f"| {antar.graha.value} | {_utc_str(antar.start_jd)} | {_utc_str(antar.end_jd)} "
-            f"| {antar.years:.3f} |"
+            f"| {antar.graha.value} | {_dasa_date_str(antar.start_jd, tz_name)} "
+            f"| {_dasa_date_str(antar.end_jd, tz_name)} | {antar.years:.3f} |"
         )
     return "\n".join(rows)
 
 
-def _dasa_section(chart: Chart) -> str:
+def _dasa_section(chart: Chart, birth: BirthInput | None) -> str:
     dasa = chart.dasa
     config = chart.config
     year_len_label = _DASA_YEAR_LENGTH_LABEL.get(config.dasa_year_length, config.dasa_year_length)
+    tz_name = _dasa_tz_name(birth)
+    tz_desc = (
+        f"the birth's own local zone, `{tz_name}`" if tz_name is not None
+        else "**UT** (labelled, not the birth's local zone -- this chart's `BirthInput` "
+        "did not carry an IANA `tz_name`)"
+    )
     lines = [
         "## Vimśottarī daśā",
         "",
@@ -242,20 +290,25 @@ def _dasa_section(chart: Chart) -> str:
         "builder's choice; BPHS 46.15-16 never states a day-count for a daśā \"year\", "
         "and this setting shifts every date below by weeks over a multi-decade span.",
         "",
+        f"> Start/end below are **calendar dates only**, in {tz_desc} -- not a precise "
+        "instant. The year-length convention above already dominates their accuracy at "
+        "this range, so printing a time-of-day would be false precision.",
+        "",
         "| Mahādaśā lord | Start | End | Years |",
         "|---|---|---|---|",
     ]
     for md in dasa.mahadasas:
         lines.append(
-            f"| {md.graha.value} | {_utc_str(md.start_jd)} | {_utc_str(md.end_jd)} "
-            f"| {md.years:.3f} |"
+            f"| {md.graha.value} | {_dasa_date_str(md.start_jd, tz_name)} "
+            f"| {_dasa_date_str(md.end_jd, tz_name)} | {md.years:.3f} |"
         )
     lines += ["", "### Antardaśās", ""]
     for md in dasa.mahadasas:
         lines += [
-            f"**{md.graha.value} mahādaśā** ({_utc_str(md.start_jd)} -- {_utc_str(md.end_jd)})",
+            f"**{md.graha.value} mahādaśā** ({_dasa_date_str(md.start_jd, tz_name)} -- "
+            f"{_dasa_date_str(md.end_jd, tz_name)})",
             "",
-            _antardasa_table(md),
+            _antardasa_table(md, tz_name),
             "",
         ]
     return "\n".join(lines)
@@ -289,7 +342,7 @@ def to_markdown(
         "",
         _rasi_reference_table(chart),
         "",
-        _dasa_section(chart),
+        _dasa_section(chart, birth),
         "",
         _config_section(chart),
         "",

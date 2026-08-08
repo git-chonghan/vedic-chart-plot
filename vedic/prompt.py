@@ -42,6 +42,8 @@ and that a rule sourced to one must be named as such.
 """
 
 import dataclasses
+import datetime
+import zoneinfo
 
 from . import __version__
 from .dasa import jd_to_datetime
@@ -61,8 +63,27 @@ def _dms(degrees_in_sign: float) -> str:
     return f"{deg}°{minute:02d}'"
 
 
-def _utc_str(jd: float) -> str:
-    return jd_to_datetime(jd).strftime("%Y-%m-%d %H:%M UTC")
+def _dasa_tz_name(birth: BirthInput | None) -> str | None:
+    """The zone daśā boundary dates should be read in -- mirrors
+    `markdown._dasa_tz_name`: the birth's own IANA zone when `build_prompt`
+    was given a `BirthInput` carrying `tz_name`, else `None` (fall back to
+    UT, labelled)."""
+    if birth is not None and birth.tz_name is not None:
+        return birth.tz_name
+    return None
+
+
+def _dasa_date_str(jd: float, tz_name: str | None) -> str:
+    """A daśā boundary as a calendar date only -- no time-of-day, and in the
+    birth's own civil frame when known. Same reasoning as
+    `markdown._dasa_date_str`: the daśā-year-length convention (see item 5
+    of PROVENANCE_LEDGER) shifts every boundary by weeks over a multi-decade
+    span, so a clock time would print precision this method does not have,
+    and UT is a frame the user never entered their birth data in."""
+    dt = jd_to_datetime(jd).replace(tzinfo=datetime.timezone.utc)
+    if tz_name is not None:
+        dt = dt.astimezone(zoneinfo.ZoneInfo(tz_name))
+    return dt.strftime("%Y-%m-%d")
 
 
 # --------------------------------------------------------------------------
@@ -225,22 +246,32 @@ def _grahas_block(chart: Chart) -> str:
     return "\n".join(lines)
 
 
-def _dasa_block(chart: Chart) -> str:
+def _dasa_block(chart: Chart, birth: BirthInput | None) -> str:
     dasa = chart.dasa
+    tz_name = _dasa_tz_name(birth)
+    tz_desc = (
+        f"the birth's own local zone, `{tz_name}`" if tz_name is not None
+        else "UT, labelled -- this chart's `BirthInput` did not carry an IANA `tz_name`"
+    )
     lines = [
         f"Starting mahādaśā lord at birth: **{dasa.starting_lord.value}**, "
         f"{dasa.balance_years:.3f} years remaining of it at birth (BPHS 46.16).",
         "",
+        f"Dates below are **calendar dates only** (no time-of-day), in {tz_desc} -- see "
+        "item 5 of the provenance ledger above: the daśā-year-length convention already "
+        "shifts these by weeks over a multi-decade span, so a clock time would be false "
+        "precision.",
+        "",
     ]
     for md in dasa.mahadasas:
         lines.append(
-            f"- **{md.graha.value}** mahādaśā: {_utc_str(md.start_jd)} -- "
-            f"{_utc_str(md.end_jd)} ({md.years:.2f} yrs)"
+            f"- **{md.graha.value}** mahādaśā: {_dasa_date_str(md.start_jd, tz_name)} -- "
+            f"{_dasa_date_str(md.end_jd, tz_name)} ({md.years:.2f} yrs)"
         )
         for antar in md.antardasas:
             lines.append(
-                f"  - {antar.graha.value} antardaśā: {_utc_str(antar.start_jd)} -- "
-                f"{_utc_str(antar.end_jd)}"
+                f"  - {antar.graha.value} antardaśā: {_dasa_date_str(antar.start_jd, tz_name)} "
+                f"-- {_dasa_date_str(antar.end_jd, tz_name)}"
             )
     return "\n".join(lines)
 
@@ -322,7 +353,7 @@ def build_prompt(
         "",
         "## 9. Vimśottarī mahādaśā / antardaśā",
         "",
-        _dasa_block(chart),
+        _dasa_block(chart, birth),
         "",
         "## 10. What this engine does NOT compute (do not fill these in)",
         "",

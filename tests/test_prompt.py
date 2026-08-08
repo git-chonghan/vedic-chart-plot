@@ -117,6 +117,23 @@ def test_prompt_includes_dasa_dates():
         assert md.graha.value in text
 
 
+def test_prompt_dasa_dates_are_calendar_dates_in_the_birth_timezone():
+    """Same fix as markdown.py's daśā tables: calendar dates only, resolved
+    into the birth's own IANA zone when known, not UT with false
+    second/minute-level precision."""
+    text = build_prompt(_CHART, birth=_SYNTHETIC_BIRTH)
+    dasa_section = text.split("## 9. Vim", 1)[1]
+    assert "UTC" not in dasa_section
+    assert "Asia/Kolkata" in dasa_section
+
+
+def test_prompt_dasa_dates_fall_back_to_labelled_ut_without_a_birth_timezone():
+    text = build_prompt(_CHART)  # no birth supplied
+    dasa_section = text.split("## 9. Vim", 1)[1]
+    assert "UT" in dasa_section
+    assert "Asia/Kolkata" not in dasa_section
+
+
 def test_prompt_never_states_facts_only_verdicts_it_does_not_have():
     """Sanity: the prompt should not claim to compute things it doesn't --
     a light heuristic that the not-computed section actually appears after

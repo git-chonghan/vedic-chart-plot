@@ -191,7 +191,7 @@ def test_engine_version_exposed_by_the_bridge():
 # ── build artefacts ──────────────────────────────────────────────────────────
 
 def test_vendored_wheels_exist_and_manifest_matches_disk():
-    manifest = json.loads((VENDOR / "wheels.json").read_text("utf-8"))
+    manifest = json.loads((DOCS / "wheels.json").read_text("utf-8"))
     on_disk = sorted(p.name for p in VENDOR.glob("*.whl"))
     assert len(manifest) == len(on_disk) == 3
 
@@ -283,11 +283,23 @@ def test_build_json_is_not_cached_immutably():
 
 def test_manifest_is_not_cached_immutably():
     headers = HEADERS.read_text("utf-8")
-    manifest_rule = headers.split("/vendor/wheels.json", 1)
-    assert len(manifest_rule) == 2, "no explicit rule for /vendor/wheels.json"
+    manifest_rule = headers.split("/wheels.json", 1)
+    assert len(manifest_rule) == 2, "no explicit rule for /wheels.json"
     block = manifest_rule[1].split("/*", 1)[0]
     assert "no-cache" in block
     assert "immutable" not in block
+
+
+def test_manifest_lives_outside_the_vendor_wildcard():
+    """The manifest must not be nested under /vendor/*: Cloudflare Pages
+    appends the headers of every rule whose path matches rather than letting
+    a more specific rule override a broader one, so docs/vendor/wheels.json
+    would ship both "immutable" (from /vendor/*) and "no-cache" (from its own
+    rule) on the same response -- exactly the cache inversion the no-cache
+    rule exists to prevent. See docs/_headers and build_wheels.py's
+    write_manifest for the full story."""
+    assert (DOCS / "wheels.json").exists()
+    assert not (VENDOR / "wheels.json").exists()
 
 
 def test_headers_file_caches_the_vendor_dir_immutably():
@@ -299,6 +311,93 @@ def test_headers_file_caches_the_vendor_dir_immutably():
 def test_app_fetches_manifest_and_build_with_no_cache():
     app = APP_JS.read_text("utf-8")
     assert app.count('cache: "no-cache"') >= 2
+
+
+def _parse_headers_rules(text):
+    """Parse a Cloudflare Pages `_headers` file into `[(path, {header: value})]`.
+
+    A rule is a non-indented, non-comment, non-blank line naming a path,
+    followed by indented `Name: value` lines until the next such line (or
+    EOF). Good enough for this project's `_headers` file; not a general
+    parser."""
+    rules = []
+    path = None
+    headers = {}
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if not raw[:1].isspace():
+            if path is not None:
+                rules.append((path, headers))
+            path = line
+            headers = {}
+        else:
+            name, _, value = line.partition(":")
+            headers[name.strip()] = value.strip()
+    if path is not None:
+        rules.append((path, headers))
+    return rules
+
+
+def _rule_paths_can_collide(a, b):
+    """Could some concrete request path be matched by both `a` and `b`?
+
+    IMPORTANT: Cloudflare Pages does not let a more specific `_headers` rule
+    override a broader one that also matches -- it APPENDS the headers of
+    every matching rule to the response. That is exactly the assumption
+    that was wrong about the old `/vendor/*` + `/vendor/wheels.json` pair
+    (see docs/_headers): both rules matched `/vendor/wheels.json`, so the
+    response carried both `immutable` and `no-cache` and which one a given
+    cache honoured was undefined. A rule is therefore only safe from another
+    rule's headers if their path patterns can never both match the same
+    request -- not if one merely "looks more specific" textually.
+
+    This only needs to understand the wildcard forms actually used in this
+    project's `_headers`: an exact path, or a path ending in `*` (a prefix
+    match, per Cloudflare's docs). Two prefix patterns collide iff one
+    prefix starts with the other; an exact path collides with a prefix
+    pattern iff the exact path starts with that prefix; two exact paths
+    collide iff they are equal."""
+    def prefix(p):
+        return p[:-1] if p.endswith("*") else None
+
+    pa, pb = prefix(a), prefix(b)
+    if pa is not None and pb is not None:
+        return pa.startswith(pb) or pb.startswith(pa)
+    if pa is not None:
+        return b.startswith(pa)
+    if pb is not None:
+        return a.startswith(pb)
+    return a == b
+
+
+def test_no_headers_rule_path_is_both_immutable_and_no_cache():
+    """Regression test for the wheels.json cache inversion: no two rules in
+    docs/_headers whose path patterns can collide on the same concrete
+    request may disagree on `immutable` vs `no-cache`, because Cloudflare
+    Pages appends (never overrides) the headers of every matching rule. See
+    `_rule_paths_can_collide`'s docstring for why textual "specificity" is
+    not the right test."""
+    rules = _parse_headers_rules(HEADERS.read_text("utf-8"))
+    assert len(rules) >= 2, "expected multiple rules in docs/_headers"
+
+    for i, (path_a, headers_a) in enumerate(rules):
+        cc_a = headers_a.get("Cache-Control", "")
+        for path_b, headers_b in rules[i + 1:]:
+            cc_b = headers_b.get("Cache-Control", "")
+            immutable_vs_no_cache = (
+                ("immutable" in cc_a and "no-cache" in cc_b)
+                or ("no-cache" in cc_a and "immutable" in cc_b)
+            )
+            if immutable_vs_no_cache:
+                assert not _rule_paths_can_collide(path_a, path_b), (
+                    f"{path_a!r} and {path_b!r} can both match the same "
+                    "request, but one is immutable and the other is "
+                    "no-cache -- Cloudflare Pages appends both rules' "
+                    "headers rather than letting the more specific one "
+                    "win, so the response would carry both directives."
+                )
 
 
 # ── the page ──────────────────────────────────────────────────────────────────

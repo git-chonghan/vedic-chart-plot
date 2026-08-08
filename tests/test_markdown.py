@@ -6,6 +6,7 @@ real person's, per CLAUDE.md rule 7 / the wiki's privacy rule.
 
 import dataclasses
 import datetime
+import re
 
 from vedic.chart import cast
 from vedic.config import ChartConfig
@@ -95,7 +96,11 @@ def test_report_includes_rasi_lords_and_qualities_table():
     assert "Meṣa" in report
     assert "cara" in report
     assert "sthira" in report
-    assert "dvisvabhava" in report
+    # displayed with the IAST macron ("dvisvabhāva"), never the raw ASCII
+    # identifier rasi.py stores ("dvisvabhava") -- see markdown.py's
+    # _RASI_QUALITY_LABEL display mapping.
+    assert "dvisvabhāva" in report
+    assert "cāra" not in report  # the "cara" heading typo this fix corrects
 
 
 def test_report_includes_vimsottari_mahadasas_with_dates_and_antardasas():
@@ -107,6 +112,26 @@ def test_report_includes_vimsottari_mahadasas_with_dates_and_antardasas():
     # at least one antardasa lord for the first mahadasa should be present
     first_antardasa = _CHART.dasa.mahadasas[0].antardasas[0]
     assert first_antardasa.graha.value in report
+
+
+def test_dasa_dates_are_calendar_dates_in_the_birth_timezone_no_seconds():
+    """Fix: daśā/antardaśā boundaries print as calendar dates only (no
+    time-of-day, no seconds), resolved into the birth's own IANA zone --
+    not UT with false second-level precision. The "Resolved (step ①)"
+    audit block is exempt and intentionally stays precise/UT; this only
+    covers the daśā tables."""
+    report = to_markdown(_CHART, birth=_SYNTHETIC_BIRTH)
+    dasa_section = report.split("## Vimśottarī daśā", 1)[1]
+    assert ":00:00 UTC" not in dasa_section
+    assert re.search(r"\b\d{4}-\d{2}-\d{2}\b", dasa_section)
+    assert "birth's own local zone, `Asia/Kolkata`" in dasa_section
+
+
+def test_dasa_dates_fall_back_to_labelled_ut_without_a_birth_timezone():
+    report = to_markdown(_CHART)  # no birth supplied
+    dasa_section = report.split("## Vimśottarī daśā", 1)[1]
+    assert "**UT**" in dasa_section
+    assert "Asia/Kolkata" not in dasa_section
 
 
 def test_report_uses_only_the_three_letter_graha_codes():

@@ -125,7 +125,7 @@ def build_engine_wheel():
 # Step 2: manifest -- merge, don't overwrite.
 # ---------------------------------------------------------------------------
 def write_manifest():
-    """Recompute `docs/vendor/wheels.json` from every wheel actually present.
+    """Recompute `docs/wheels.json` from every wheel actually present.
 
     `build_wheels.py` already wrote this file once, for the third-party
     payload (pyswisseph + tzdata) alone. Recomputing it from a directory
@@ -134,6 +134,11 @@ def write_manifest():
     and can never accidentally clobber or duplicate them: whatever is on
     disk in `docs/vendor/` *is* the manifest, whether it got there via
     build_wheels.py or this script.
+
+    The manifest file itself lives at `docs/wheels.json`, not
+    `docs/vendor/wheels.json` -- see `docs/_headers` and build_wheels.py's
+    `write_manifest` for why it must live outside the `/vendor/*` immutable
+    rule's reach. The wheel entries inside it still point at `vendor/...`.
     """
     wheels = sorted(p.name for p in VENDOR.glob("*.whl"))
     if not wheels:
@@ -144,7 +149,7 @@ def write_manifest():
         digest = hashlib.sha256((VENDOR / name).read_bytes()).hexdigest()[:12]
         entries.append(f'  "vendor/{name}?v={digest}"')
 
-    manifest = VENDOR / "wheels.json"
+    manifest = DOCS / "wheels.json"
     manifest.write_text("[\n" + ",\n".join(entries) + "\n]\n", encoding="utf-8")
     return manifest, wheels
 
