@@ -6,7 +6,7 @@ saying what must be cross-checked against an independent implementation before t
 relied on. This file records what was actually done, so the claims are auditable rather than
 asserted.
 
-Last updated 2026-08-08, engine v0.1.0.
+Last updated 2026-08-09, engine v0.1.0 (v2 rules layer).
 
 ## Automated: `parity_check.py` vs `pyjhora` — PASS
 
@@ -33,6 +33,56 @@ Two residual items, adjudicated individually rather than waved through:
   opposite sides of the Mithuna/Karkaṭa boundary. Classified by checking the underlying
   continuous longitude before trusting a categorical diff — a genuine rule bug would not
   vanish under that check.
+
+## Automated: v2 rules layer vs `pyjhora` — PASS
+
+Added 2026-08-09, when dignity, dṛṣṭi and the divisional charts landed.
+**47,232 charts compared, 0 bug diffs, exit 0.**
+
+**The headline result: D9 now rests on three independent derivations, not two.**
+
+| Route | Source |
+|---|---|
+| Solved as a constraint | BJ 1.06 against BJ 1.14's *vargottama* rule (`rasi.md`) |
+| Stated outright | BPHS 6.12 (`sodasavarga.md`) |
+| Independent implementation | `pyjhora`, agreeing on **3600/3600** points swept |
+
+Three different routes to the same navāṃśa starting-sign table. That makes it the
+best-attested single rule in this project.
+
+Also confirmed independently, each by comparing data rather than assuming a convention:
+
+| Question | Result |
+|---|---|
+| Mūlatrikoṇa arcs — is our `bphs_arc` default what others use? | **7/7 agree.** Another implementation chose the same reading |
+| Graha-dṛṣṭi FULL-grade houses | **7/7 grahas agree** |
+| Rāśi-dṛṣṭi (BPHS ch. 8) | **12/12 rāśis agree** |
+
+The last one matters more than its size suggests: the wiki grades rāśi-dṛṣṭi only
+`confidence: medium`, because it was reconstructed from the general principle plus the
+*dṛṣṭi-cakra* diagram rather than a verse-by-verse enumeration. An independent
+implementation reaching the same 12 rows is real corroboration of a reconstruction.
+
+**One place our engine is the more faithful of the two — recorded, not reconciled.**
+`pyjhora` treats the nodes' BPHS mūlatrikoṇa sign as a second *exaltation*, and invents a
+debilitation 7th from it. **Neither BJ nor BPHS states a debilitation for Rāhu/Ketu at all.**
+We leave it absent. This is a divergence about what the sources say, not a bug on either
+side, so it is documented rather than matched.
+
+**Two further `pyjhora` landmines found** (numbered on from the original seven):
+
+8. Varga `chart_method` does not reliably default to the "Traditional Parāśara" method its
+   own docstring names — D24 defaults to method 3 while labelling method 1 "Default". Found
+   by sweeping every sign × 0.3° against every method for every divisor. Now pinned.
+9. `pyjhora` returns a **sign** for D2/D30 where BPHS names only a **lord**. Compared by
+   converting its sign to a lord, never the reverse — our side is not adjusted to match a
+   convention the text does not state.
+
+**Boundary classification extended to varga and dignity fields.** All 94 boundary diffs in
+the full run trace to just three genuine cusp coin-flips, each within ~1 arcsec, cascading
+simultaneously through sign, bhāva, dignity and all ten sign-vargas. Expected once a D30
+division is only 1° wide — and the reason the classifier had to be extended before the
+divisional charts could be diffed at all.
 
 ## Manual: two-calculator cross-check — PARTIAL
 
