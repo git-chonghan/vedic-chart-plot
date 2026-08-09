@@ -49,6 +49,29 @@ Three things a chart plotter must choose, which no source in the domain settles.
 3. **Diagram layout.** No source consulted attributes any diagram to Varāhamihira or BPHS.
    North/South/East Indian are regional drawing conventions.
 
+## Deliberately not implemented
+
+**`āyurdāya` (longevity) is not computed, and that is a decision, not a gap.** Its wiki page
+exists and is tagged `engine`, so this needs saying explicitly or a future session will
+reasonably build it. The page's own recommendation:
+
+> a generator should not surface a single computed "lifespan" number to an end user at all
+
+The reasoning is textual, not squeamishness. BJ ch. 7 is a **survey of competing schools that
+Varāhamihira himself criticises** (BJ 7.08) — Maya, the Yavanas, Maṇittha, Śakti, Satya and
+others — so "the Bṛhajjātaka longevity method" is a category error; there is no single
+algorithm to implement. Presenting a computed lifespan next to a planetary longitude would
+imply a parity of confidence that does not exist. If this is ever exposed, it must be framed
+as *what a named historical scheme states*, attributed and hedged, never as engine output.
+
+**`aṣṭakavarga` is blocked on a known data gap, not on effort.** The BJ ch. 9 contribution
+table, as recovered, sums to **333 rather than 337** — Mercury and Venus each short two
+points, traced to OCR damage in Iyer's scan. Shipping it would make every chart's Mercury and
+Venus bhinnāṣṭakavarga quietly wrong. Close the gap against an independent source first
+(`parity_check.py` is the natural route, as it was for BPHS 46.15's Mercury = 17). Also note
+BPHS 66.69 makes *bindu* inauspicious and *rekhā* auspicious — the **reverse** of modern
+convention, so a naive implementation inverts every judgement.
+
 ## Contract (do not change without updating every caller)
 
 - `vedic/types.py` — `BirthInput` → `ChartMoment` → `Chart`.
