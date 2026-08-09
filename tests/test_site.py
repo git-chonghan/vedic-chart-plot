@@ -188,6 +188,199 @@ def test_engine_version_exposed_by_the_bridge():
     assert bridge_namespace()["engine_version"]() == __version__
 
 
+# ── dignity / drsti / vargas payloads (v2 rules layer) ────────────────────────
+
+
+def test_bridge_includes_dignity_drsti_and_vargas_payloads():
+    """The four v2 fields (Chart.dignity/graha_drsti/rasi_drsti/vargas) must
+    reach the page through the bridge, not just the CLI's to_markdown."""
+    from vedic.types import GRAHA_ORDER
+
+    result = json.loads(bridge_namespace()["build"](json.dumps(SPEC)))
+    assert len(result["dignity"]) == len(GRAHA_ORDER)
+    assert len(result["graha_drsti"]) == len(GRAHA_ORDER)
+    assert len(result["rasi_drsti"]["rows"]) == 12
+    # SPEC carries no "vargas" key -> falls back to ChartConfig()'s default,
+    # (1, 9) -- see build()'s tolerant-missing-key handling.
+    assert sorted(v["divisor"] for v in result["vargas"]) == [1, 9]
+    for v in result["vargas"]:
+        assert v["has_sign"] is True
+        assert "svg_north" in v and v["svg_north"].startswith("<svg")
+        assert "svg_south" in v and v["svg_south"].startswith("<svg")
+
+
+def test_bridge_dignity_matches_the_library_directly():
+    from vedic.chart import cast
+    from vedic.config import ChartConfig
+    from vedic.types import GRAHA_ORDER
+
+    result = json.loads(bridge_namespace()["build"](json.dumps(SPEC)))
+    chart = cast(_SYNTHETIC_BIRTH, ChartConfig(), ephe_path=str(EPHE_DIR))
+    placements = {d.graha: d for d in chart.dignity}
+    for row, name in zip(result["dignity"], GRAHA_ORDER):
+        assert row["graha"] == name.value
+        assert row["grade"] == placements[name].grade.value
+
+
+def test_bridge_graha_drsti_marks_nodes_not_applicable_not_blank():
+    """Rahu/Ketu must be distinguishable from a classical graha that
+    happened to cast zero aspects (which never actually happens, but the
+    payload shape must not rely on that) -- see drsti.py's module
+    docstring and CLAUDE.md rule 5."""
+    result = json.loads(bridge_namespace()["build"](json.dumps(SPEC)))
+    by_graha = {row["graha"]: row for row in result["graha_drsti"]}
+    for code in ("Rah", "Ket"):
+        assert by_graha[code]["is_node"] is True
+        assert by_graha[code]["aspects"] == []
+    for row in result["graha_drsti"]:
+        if row["graha"] not in ("Rah", "Ket"):
+            assert row["is_node"] is False
+            assert len(row["aspects"]) > 0
+
+
+def test_bridge_rasi_drsti_carries_the_jaimini_affinity_label():
+    from vedic.drsti import RASI_DRSTI_SCHOOL_AFFINITY
+
+    result = json.loads(bridge_namespace()["build"](json.dumps(SPEC)))
+    assert result["rasi_drsti"]["affinity"] == RASI_DRSTI_SCHOOL_AFFINITY
+    assert "Jaimini" in result["rasi_drsti"]["affinity"]
+
+
+def test_bridge_vargas_d2_and_d30_report_lord_not_sign_no_diagram():
+    """D2/D30 must reach the page as a lord table's worth of data, never an
+    empty/invented diagram -- see render.py's to_varga_svg docstring."""
+    spec = {**SPEC, "vargas": [2, 30]}
+    result = json.loads(bridge_namespace()["build"](json.dumps(spec)))
+    assert {v["divisor"] for v in result["vargas"]} == {2, 30}
+    for v in result["vargas"]:
+        assert v["has_sign"] is False
+        assert "svg_north" not in v and "svg_south" not in v
+        assert "lagna_lord" in v and v["lagna_lord"]
+        assert all("lord" in g and "sign" not in g for g in v["grahas"])
+
+
+def test_bridge_vargas_refuses_unattested_divisors_with_the_reason():
+    """D3/D27/D60 raise the same UnattestedVargaError the engine always
+    has, surfaced through the bridge as a ValueError a stale/tampered page
+    can't route around."""
+    for divisor in (3, 27, 60):
+        spec = {**SPEC, "vargas": [divisor]}
+        with pytest.raises(ValueError):
+            bridge_namespace()["build"](json.dumps(spec))
+
+
+def test_bridge_honours_mulatrikona_source():
+    """Mirrors `test_bridge_honours_the_config_flags`'s own pattern (checking
+    the setting reaches `ChartConfig` and shows up in the rendered report) --
+    not a positional check on this particular synthetic birth's degrees,
+    since whether any graha actually falls in the narrow arc where BPHS/BJ
+    disagree depends on the birth moment, not on whether the field is wired
+    up at all."""
+    ns = bridge_namespace()
+    a = json.loads(ns["build"](json.dumps({**SPEC, "mulatrikona_source": "bphs_arc"})))
+    b = json.loads(ns["build"](json.dumps({**SPEC, "mulatrikona_source": "bj_sign"})))
+    assert "`bphs_arc`" in a["md"]
+    assert "`bj_sign`" in b["md"]
+    assert a["md"] != b["md"]
+
+
+def test_varga_catalog_matches_sodasavarga_exactly():
+    from vedic.config import ChartConfig
+    from vedic.sodasavarga import IMPLEMENTED_VARGAS, UNATTESTED_VARGAS
+
+    catalog = json.loads(bridge_namespace()["varga_catalog"]())
+    assert sorted(v["divisor"] for v in catalog["implemented"]) == sorted(IMPLEMENTED_VARGAS)
+    assert sorted(v["divisor"] for v in catalog["unattested"]) == sorted(UNATTESTED_VARGAS)
+    for v in catalog["unattested"]:
+        assert v["reason"] == UNATTESTED_VARGAS[v["divisor"]]
+    assert catalog["default"] == list(ChartConfig().vargas)
+
+
+# ── new tabs / controls on the page (v2 rules layer UI) ───────────────────────
+
+
+def test_page_has_dignity_drsti_and_vargas_tabs():
+    html = INDEX.read_text("utf-8")
+    for view in ("vargas", "dignity", "graha-drsti", "rasi-drsti"):
+        assert f'data-view="{view}"' in html, view
+
+
+def test_graha_drsti_and_rasi_drsti_are_never_merged_into_one_aspects_tab():
+    """`drsti.py` went to structural lengths to keep the two systems apart
+    (no shared graha/rasi function signature) -- the UI must not undo that
+    by collapsing them into a single "aspects" panel."""
+    html = INDEX.read_text("utf-8")
+    assert 'data-view="graha-drsti"' in html
+    assert 'data-view="rasi-drsti"' in html
+    assert 'data-view="aspects"' not in html
+    assert "graha-drsti-table" in html and "rasi-drsti-table" in html
+    app = APP_JS.read_text("utf-8")
+    assert "function renderGrahaDrsti" in app
+    assert "function renderRasiDrsti" in app
+
+
+def test_rasi_drsti_tab_labels_the_jaimini_affinity():
+    html = INDEX.read_text("utf-8")
+    assert 'id="rasi-drsti-affinity"' in html
+    app = APP_JS.read_text("utf-8")
+    assert "RASI_DRSTI_SCHOOL_AFFINITY" in app
+    assert '$("rasi-drsti-affinity")' in app
+
+
+def test_graha_drsti_tab_marks_nodes_not_applicable_in_the_ui_too():
+    app = APP_JS.read_text("utf-8")
+    assert "Not applicable" in app
+
+
+def test_page_exposes_a_vargas_config_control():
+    """config.vargas must be a control, not a silent default -- see
+    CLAUDE.md's 'What the texts do not decide' rule of thumb."""
+    html = INDEX.read_text("utf-8")
+    assert 'id="vargas-config"' in html
+    assert 'id="vargas-unattested"' in html
+    app = APP_JS.read_text("utf-8")
+    assert "function populateVargaConfig" in app
+    assert "function readVargasConfig" in app
+    assert "varga_catalog" in app
+
+
+def test_page_never_offers_d3_d27_or_d60_as_checkboxes_only_as_reasons():
+    """D3/D27/D60 must appear only in the unattested/disabled list, with
+    their reason text -- never as a selectable divisor."""
+    app = APP_JS.read_text("utf-8")
+    assert '#vargas-config input[type="checkbox"]:checked' in app
+    assert "catalog.unattested" in app
+    assert "unattested-reason" in app
+
+
+def test_page_exposes_mulatrikona_source_control():
+    html = INDEX.read_text("utf-8")
+    assert 'id="mulatrikona_source"' in html
+    app = APP_JS.read_text("utf-8")
+    assert "mulatrikona_source" in app
+
+
+def test_varga_chart_svg_inherits_the_phone_scroll_treatment():
+    """Varga charts share D1's exact geometry (render.py's to_varga_svg) so
+    they must inherit the same intrinsic-width, no-shrink-below-592px
+    treatment on small screens -- not a separate, possibly-forgotten rule."""
+    html = INDEX.read_text("utf-8")
+    assert "#varga-chart svg" in html
+    # Both selectors must appear together in the same no-shrink rule, not
+    # just somewhere on the page independently.
+    block = html.split("min-width: 592px")[0][-400:]
+    assert "#chart svg" in block and "#varga-chart svg" in block
+
+
+def test_varga_tab_has_a_style_toggle_and_download_action():
+    html = INDEX.read_text("utf-8")
+    for el in ("varga-select", "varga-style-north", "varga-style-south", "dl-varga-svg"):
+        assert f'id="{el}"' in html, el
+    app = APP_JS.read_text("utf-8")
+    assert "function showVarga(" in app
+    assert "function showVargaStyle(" in app
+
+
 # ── build artefacts ──────────────────────────────────────────────────────────
 
 def test_vendored_wheels_exist_and_manifest_matches_disk():

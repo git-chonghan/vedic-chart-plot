@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
-from vedic import naksatra, rasi, render
+from vedic import naksatra, rasi, render, sodasavarga
 from vedic.config import ChartConfig, DEFAULT_CONFIG
 from vedic.types import (
     Chart,
@@ -22,6 +22,8 @@ from vedic.types import (
     Graha,
     GRAHA_ORDER,
     GrahaPlacement,
+    GrahaVargaPlacement,
+    VargaChart,
     VimsottariDasa,
 )
 
@@ -36,12 +38,16 @@ def _synthetic_chart(
     retrograde=frozenset(),
     config=DEFAULT_CONFIG,
     ayanamsa_value=24.5,
+    vargas=(),
 ):
     """A `Chart` built directly from fixed longitudes -- no ephemeris, no
     real birth data. `graha_longitudes` maps `Graha` -> longitude; grahas not
     given default to somewhere clearly outside any test's sign of interest.
     `retrograde` is the set of grahas whose `speed_longitude` should be
-    negative.
+    negative. `vargas` is a tuple of divisors -- if given, `chart.vargas` is
+    populated the same way `chart.cast` composes it (`sodasavarga.varga_of`
+    over the lagna and every graha longitude above), so `render.to_varga_svg`
+    can be exercised without an ephemeris call either.
     """
     graha_longitudes = dict(graha_longitudes or {})
     grahas = []
@@ -59,7 +65,21 @@ def _synthetic_chart(
                 naksatra=naksatra.naksatra_of(lon),
             )
         )
+    grahas = tuple(grahas)
     lagna_rasi = rasi.rasi_of(lagna_longitude)
+    varga_charts = tuple(
+        VargaChart(
+            divisor=divisor,
+            lagna=sodasavarga.varga_of(lagna_longitude, divisor),
+            grahas=tuple(
+                GrahaVargaPlacement(
+                    graha=gp.graha, placement=sodasavarga.varga_of(gp.longitude, divisor)
+                )
+                for gp in grahas
+            ),
+        )
+        for divisor in vargas
+    )
     return Chart(
         moment=_MOMENT,
         config=config,
@@ -67,8 +87,9 @@ def _synthetic_chart(
         ayanamsa_value=ayanamsa_value,
         lagna_longitude=lagna_longitude,
         lagna=lagna_rasi,
-        grahas=tuple(grahas),
+        grahas=grahas,
         dasa=_DUMMY_DASA,
+        vargas=varga_charts,
     )
 
 
@@ -382,6 +403,123 @@ def test_many_conjunct_grahas_in_one_cell_stay_inside_it():
         break
     else:
         pytest.fail("house 2 cell not found in rendered SVG")
+
+
+# --- Divisional chart (varga) rendering --------------------------------------
+
+
+def test_varga_svg_labels_divisor_and_differs_from_d1():
+    """The module docstring's core requirement: a varga chart is D1's
+    renderer fed different placements, and must be unmistakably labelled as
+    such."""
+    lagna_longitude = 5.0  # Mesa (cara), 5 deg -- D9 moves it to Vrsabha
+    chart = _synthetic_chart(lagna_longitude=lagna_longitude, vargas=(1, 9))
+    d1_svg = render.to_svg(chart, style="north")
+    d9_svg = render.to_varga_svg(chart, 9, style="north")
+
+    assert "D9" in d9_svg
+    assert "Navāṃś" in d9_svg  # Navamsa's IAST varga name
+    # The D1 chart's own SVG must carry none of this -- a D9 label bleeding
+    # into D1 (or vice versa) is exactly the mislabelling this module's
+    # docstring warns against.
+    assert "D9" not in d1_svg
+    assert "Divisional chart" not in d1_svg
+
+    d9_placement = sodasavarga.varga_of(lagna_longitude, 9)
+    assert d9_placement.sign_index != rasi.rasi_of(lagna_longitude).index
+
+    d1_cells = _north_house_cells(d1_svg)
+    d9_cells = _north_house_cells(d9_svg)
+    # House 1 (top-centre rhombus) shows a genuinely different rasi in the
+    # two diagrams -- proof the placements, not just the label, differ.
+    assert d1_cells[1]["rasi"] != d9_cells[1]["rasi"]
+    assert d9_cells[1]["rasi"] == d9_placement.sign_index
+
+
+def test_varga_svg_well_formed_xml_both_styles():
+    chart = _synthetic_chart(lagna_longitude=5.0, vargas=(9,))
+    for style in ("north", "south"):
+        svg = render.to_varga_svg(chart, 9, style=style)
+        root = _parse(svg)
+        assert root.tag.endswith("svg")
+
+
+def test_varga_svg_south_indian_also_labelled_and_shifted():
+    lagna_longitude = 5.0
+    chart = _synthetic_chart(lagna_longitude=lagna_longitude, vargas=(1, 9))
+    d1_svg = render.to_svg(chart, style="south")
+    d9_svg = render.to_varga_svg(chart, 9, style="south")
+    assert "D9" in d9_svg and "D9" not in d1_svg
+
+    d9_placement = sodasavarga.varga_of(lagna_longitude, 9)
+    d1_cells = _south_sign_cells(d1_svg)
+    d9_cells = _south_sign_cells(d9_svg)
+    # South Indian signs are fixed in the grid -- only the lagna marker
+    # moves, to the D9 lagna's fixed cell.
+    assert d1_cells[rasi.rasi_of(lagna_longitude).index]["has_lagna_marker"] is True
+    assert d9_cells[d9_placement.sign_index]["has_lagna_marker"] is True
+    assert d9_cells[rasi.rasi_of(lagna_longitude).index]["has_lagna_marker"] is False
+
+
+def test_varga_svg_omits_fabricated_sub_degree_text():
+    """A varga division is the finest unit sodasavarga reports -- no further
+    continuous degree exists within it, so unlike D1's cells (which always
+    show degrees-into-sign), a varga cell must never print a fabricated
+    sub-degree figure."""
+    chart = _synthetic_chart(lagna_longitude=5.0, vargas=(9,))
+    svg = render.to_varga_svg(chart, 9, style="north")
+    cells = _north_house_cells(svg)
+    for data in cells.values():
+        assert "°" not in data["text"]  # degree sign
+
+
+def test_varga_svg_carries_retrograde_marker_from_original_placement():
+    chart = _synthetic_chart(
+        lagna_longitude=5.0,
+        graha_longitudes={Graha.MANGALA: 40.0},
+        retrograde={Graha.MANGALA},
+        vargas=(9,),
+    )
+    svg = render.to_varga_svg(chart, 9, style="north")
+    mars_line = re.search(r"Mar[^<]*", svg)
+    assert mars_line is not None
+    assert "(R)" in mars_line.group(0)
+
+
+def test_varga_svg_refuses_d2_and_d30_lord_only_vargas():
+    """D2/D30 report a graha lord, not a rasi (sodasavarga.py's module
+    docstring) -- to_varga_svg must refuse to draw an empty/invented
+    diagram for either."""
+    chart = _synthetic_chart(lagna_longitude=5.0, vargas=(2, 30))
+    for divisor in (2, 30):
+        with pytest.raises(ValueError, match="lord"):
+            render.to_varga_svg(chart, divisor)
+
+
+def test_varga_svg_refuses_a_divisor_not_computed_on_the_chart():
+    chart = _synthetic_chart(lagna_longitude=5.0, vargas=(9,))
+    with pytest.raises(ValueError, match="D10"):
+        render.to_varga_svg(chart, 10)
+
+
+def test_varga_svg_rejects_east_indian_and_unknown_styles():
+    chart = _synthetic_chart(lagna_longitude=5.0, vargas=(9,))
+    with pytest.raises(ValueError, match="East Indian"):
+        render.to_varga_svg(chart, 9, style="east")
+    with pytest.raises(ValueError):
+        render.to_varga_svg(chart, 9, style="bogus")
+
+
+def test_varga_svg_still_states_ayanamsa_node_house_system():
+    """CLAUDE.md rule 2 applies to every output, varga charts included."""
+    config = ChartConfig(ayanamsa="raman", node_mode="true", house_system="S").validate()
+    chart = _synthetic_chart(
+        lagna_longitude=5.0, config=config, ayanamsa_value=21.875, vargas=(9,)
+    )
+    svg = render.to_varga_svg(chart, 9, style="north")
+    assert "Raman" in svg
+    assert "true node" in svg
+    assert "House system: S" in svg
 
 
 def test_fit_north_cell_rows_truncates_when_even_min_size_cannot_fit():

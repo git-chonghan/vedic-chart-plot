@@ -100,23 +100,35 @@ summary { cursor: pointer; font-size: .78rem; color: var(--ink-2); padding: 4px 
 .bar > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .35s ease; }
 .bar[hidden] { display: none; }
 
-.tabs { display: flex; gap: 6px; margin-bottom: 12px; }
-.tab { width: auto; flex: 1; cursor: pointer; font-size: .85rem; background: var(--panel); color: var(--ink-2); }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.tab { width: auto; flex: 1 1 110px; cursor: pointer; font-size: .85rem; background: var(--panel); color: var(--ink-2); }
 .tab.is-on { background: var(--accent); color: #fff; border-color: transparent; font-weight: 600; }
 
 .style-toggle { display: flex; gap: 6px; margin-bottom: 10px; }
 .style-toggle .tab { flex: 1; }
 
-#chart { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-#chart svg { max-width: 100%; height: auto; display: block; margin: 0 auto; }
+.checklist { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 2px; }
+.checklist label { display: flex; align-items: baseline; gap: 6px; font-size: .82rem; color: var(--ink); margin: 0; }
+.checklist input[type="checkbox"] { width: auto; padding: 0; }
+.checklist .unattested { color: var(--ink-3); }
+.checklist .unattested-reason { display: block; font-size: .72rem; color: var(--ink-3); margin: 1px 0 0 22px; }
+/* rasi-drsti's Jaimini-affinity callout and the varga confidence line reuse
+   .hint's styling (already defined above) rather than new rules. */
+.varga-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.varga-controls select { width: auto; flex: 0 0 auto; min-width: 160px; }
+
+#chart, #varga-chart { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+#chart svg, #varga-chart svg { max-width: 100%; height: auto; display: block; margin: 0 auto; }
 .scroll-hint { display: none; font-size: .75rem; color: var(--ink-3); margin: 0 0 8px; }
 @media (max-width: 900px) {
   /* North Indian's diagram is 592px wide (560 diagram + 32 margin, see
      render.py); shrinking that to fit a ~390px phone via max-width:100%
      alone would put the smallest graha-line text (6.5px floor -- see
      render.py's _fit_lines) under 4px. Stop shrinking below the intrinsic
-     size; scroll instead. */
-  #chart svg { max-width: none; min-width: 592px; }
+     size; scroll instead. Varga charts share the exact same geometry
+     (render.py's to_varga_svg reuses to_svg's diagram code) so they inherit
+     the identical treatment rather than a separate rule. */
+  #chart svg, #varga-chart svg { max-width: none; min-width: 592px; }
   .scroll-hint { display: block; }
 }
 .empty { color: var(--ink-3); font-size: .9rem; padding: 48px 8px; text-align: center; }
@@ -151,18 +163,24 @@ summary { cursor: pointer; font-size: .78rem; color: var(--ink-2); padding: 4px 
 .meta-label { display: block; font-size: .7rem; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 2px; }
 .meta-item span:last-child { font-weight: 600; }
 
-/* Rendered report. The generator's Markdown is still exactly what downloads. */
+/* Rendered report. The generator's Markdown is still exactly what downloads.
+   .data-table (dignity/graha-drsti/rasi-drsti/vargas tabs, built from JSON,
+   not Markdown) shares this same table look via the selectors below -- kept
+   as its own class rather than reusing "report" so an automated check that
+   looks for "the" `.report table` (the Report tab's rendered Markdown) can't
+   resolve a same-named table sitting hidden in a different, inactive tab. */
 .report { font-size: .86rem; }
+.data-table { font-size: .86rem; }
 .report h1 { font-size: 1.05rem; margin: 0 0 12px; }
 .report h2 {
   font-size: .8rem; letter-spacing: .04em; color: var(--ink-3);
   margin: 22px 0 8px; font-weight: 600;
 }
-.report table { border-collapse: collapse; width: 100%; font-size: .82rem; }
-.report th, .report td {
+.report table, .data-table table { border-collapse: collapse; width: 100%; font-size: .82rem; }
+.report th, .report td, .data-table th, .data-table td {
   border: 1px solid var(--line-soft); padding: 5px 8px; text-align: left; vertical-align: top;
 }
-.report th { background: var(--bg); color: var(--ink-3); font-weight: 600; white-space: nowrap; }
+.report th, .data-table th { background: var(--bg); color: var(--ink-3); font-weight: 600; white-space: nowrap; }
 .report blockquote {
   margin: 8px 0; padding: 8px 12px; border-left: 3px solid var(--line);
   color: var(--ink-2); font-size: .8rem; background: var(--bg); border-radius: 0 6px 6px 0;
@@ -171,7 +189,7 @@ summary { cursor: pointer; font-size: .78rem; color: var(--ink-2); padding: 4px 
 .report hr { border: 0; border-top: 1px solid var(--line-soft); margin: 18px 0; }
 .tablewrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin-bottom: 10px; }
 @media (max-width: 900px) {
-  .report th, .report td { padding: 4px 6px; }
+  .report th, .report td, .data-table th, .data-table td { padding: 4px 6px; }
 }
 pre {
   white-space: pre-wrap; word-break: break-word; font-size: .78rem;
@@ -289,6 +307,31 @@ footer { margin-top: 26px; font-size: .72rem; color: var(--ink-3); text-align: c
           <option value="civil_360">360.0 days (civil/savana year)</option>
           <option value="tropical_365_25">365.25 days (Julian calendar year)</option>
         </select>
+
+        <label for="mulatrikona_source">Mūlatrikoṇa source (dignity)</label>
+        <select id="mulatrikona_source">
+          <option value="bphs_arc" selected>BPHS 3.51-54 degree-arc -- default</option>
+          <option value="bj_sign">BJ 1.14 whole-sign</option>
+        </select>
+        <span class="map-note">
+          BJ 1.14 names only the mūlatrikoṇa sign; BPHS 3.51-54 alone additionally gives a
+          degree-arc within it -- a genuine BJ/BPHS divergence, not an elaboration. Affects the
+          Dignity tab only.
+        </span>
+      </fieldset>
+
+      <fieldset>
+        <legend>Divisional charts (ṣoḍaśavarga)</legend>
+        <p class="hint" style="margin-bottom:8px;">
+          Which vargas to compute (<code>ChartConfig.vargas</code>). D9 (navāṃśa) is included by
+          default alongside D1 -- it is the one divisional chart used almost universally
+          alongside the rāśi chart. D2 (horā) and D30 (triṃśāṃśa) report a graha lord per
+          division, not a rāśi, so they render as a table, not a diagram -- see the Vargas tab.
+        </p>
+        <div class="checklist" id="vargas-config">
+          <span class="map-note">Loading varga list…</span>
+        </div>
+        <div class="checklist" id="vargas-unattested"></div>
       </fieldset>
 
       <div class="submit-bar">
@@ -322,6 +365,10 @@ footer { margin-top: 26px; font-size: .72rem; color: var(--ink-3); text-align: c
 
       <div class="tabs" id="tabs">
         <button type="button" class="tab is-on" data-view="chart">Chart</button>
+        <button type="button" class="tab" data-view="vargas">Vargas</button>
+        <button type="button" class="tab" data-view="dignity">Dignity</button>
+        <button type="button" class="tab" data-view="graha-drsti">Graha-dṛṣṭi</button>
+        <button type="button" class="tab" data-view="rasi-drsti">Rāśi-dṛṣṭi</button>
         <button type="button" class="tab" data-view="md">Report</button>
         <button type="button" class="tab" data-view="prompt">LLM prompt</button>
       </div>
@@ -338,6 +385,65 @@ footer { margin-top: 26px; font-size: .72rem; color: var(--ink-3); text-align: c
         <div class="actions" id="chart-actions">
           <button id="dl-svg">Download SVG</button>
         </div>
+      </section>
+
+      <section data-view="vargas" hidden>
+        <p class="hint">
+          Divisional charts (<em>ṣoḍaśavarga</em>) requested under "Divisional charts" on the
+          left. A varga chart is the same North/South Indian diagram as D1, drawn from that
+          division's own sign placements -- each is clearly banner-labelled with its divisor so
+          it can never be mistaken for the D1 rāśi chart. D2/D30 have no sign to draw (BPHS
+          names a graha lord per division, not a rāśi) and show as a lord table instead.
+        </p>
+        <div class="varga-controls">
+          <label for="varga-select" style="margin:0;">Divisor</label>
+          <select id="varga-select"></select>
+          <button type="button" class="tab is-on" id="varga-style-north" style="flex:0 0 auto;width:auto;">North Indian</button>
+          <button type="button" class="tab" id="varga-style-south" style="flex:0 0 auto;width:auto;">South Indian</button>
+        </div>
+        <p class="hint" id="varga-confidence"></p>
+        <p class="scroll-hint" id="varga-scroll-hint">The chart is wider than a phone screen -- swipe to see all of it.</p>
+        <div class="panel" id="varga-chart">
+          <div class="empty">Cast a chart to see its divisional charts here.</div>
+        </div>
+        <div class="panel data-table" id="varga-table" hidden></div>
+        <div class="actions" id="varga-actions">
+          <button id="dl-varga-svg">Download SVG</button>
+        </div>
+      </section>
+
+      <section data-view="dignity" hidden>
+        <p class="hint">
+          Dignity (<em>ucca</em>/mūlatrikoṇa/svakṣetra/<em>nīca</em>), per BJ 1.13-14 and BPHS
+          3.49-54 -- see "Mūlatrikoṇa source" under Chart settings for the one setting that
+          changes this table. Rāhu/Ketu never reach svakṣetra here even though BPHS 46.36
+          records an own-house sign for them, because that fact is separately and more weakly
+          sourced than the classical seven's BJ 1.06 lordship.
+        </p>
+        <div class="panel data-table" id="dignity-table"></div>
+      </section>
+
+      <section data-view="graha-drsti" hidden>
+        <p class="hint">
+          <strong>Graha-dṛṣṭi</strong> (planet-based aspect, BJ 2.13 / BPHS 26.03-04) --
+          structurally separate from rāśi-dṛṣṭi (its own tab): the two systems can disagree
+          outright and are never merged into one aspected/not-aspected verdict. Distance-graded,
+          cast forward from each graha's own rāśi. <strong>Rāhu and Ketu are not shown as "no
+          aspects" -- they are marked not applicable</strong>, since no dṛṣṭi verse in either
+          text names the nodes.
+        </p>
+        <div class="panel data-table" id="graha-drsti-table"></div>
+      </section>
+
+      <section data-view="rasi-drsti" hidden>
+        <p class="hint" id="rasi-drsti-affinity"></p>
+        <p class="hint">
+          <strong>Rāśi-dṛṣṭi</strong> (sign-based aspect, BPHS ch. 8 only) has no Bṛhajjātaka
+          counterpart and is kept structurally separate from graha-dṛṣṭi (its own tab) -- per the
+          project's naming convention, Parāśarī and Jaimini technique are never blended. Mutual
+          by construction: if rāśi A sees rāśi B, B also sees A.
+        </p>
+        <div class="panel data-table" id="rasi-drsti-table"></div>
       </section>
 
       <section data-view="md" hidden>
@@ -379,10 +485,13 @@ footer { margin-top: 26px; font-size: .72rem; color: var(--ink-3); text-align: c
         Swiss Ephemeris data, map library); OpenStreetMap tiles and search are requested only
         after you explicitly open the map picker.
         <br><br>
-        <strong>Limits:</strong> this is the D1 (rāśi) chart only. Aspects (dṛṣṭi), planetary
-        dignity, divisional charts (ṣoḍaśavarga), yoga, aṣṭakavarga and longevity (āyurdāya) are
-        not computed -- see the LLM prompt export for the full list. This is a research and
-        self-exploration tool, not a medical or financial one.
+        <strong>Limits:</strong> dignity, both dṛṣṭi (aspect) systems, and thirteen of the
+        sixteen classical divisional charts (ṣoḍaśavarga) are computed -- see the Dignity,
+        Graha-dṛṣṭi, Rāśi-dṛṣṭi and Vargas tabs. D3, D27 and D60 are refused outright (a genuine
+        gap in the source recension, not merely unimplemented) and are not offered above. Yoga,
+        aṣṭakavarga and longevity (āyurdāya) are still not computed at all -- see the LLM prompt
+        export for the full list. This is a research and self-exploration tool, not a medical or
+        financial one.
       </div>
 
       <footer>vedic-chart-generator <span id="version-foot">—</span> · build <span id="build">—</span> · research and self-exploration use</footer>

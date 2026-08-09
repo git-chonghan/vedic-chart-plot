@@ -21,8 +21,14 @@ let pyodide = null;
 let cast = null;              // Python callable, set after boot
 let makePrompt = null;
 let suggestTimezone = null;
-let last = { svgNorth: "", svgSouth: "", md: "", prompt: "" };
+let getVargaCatalog = null;
+let last = {
+  svgNorth: "", svgSouth: "", md: "", prompt: "",
+  dignity: [], grahaDrsti: [], rasiDrsti: null, vargas: [],
+};
 let currentStyle = "north";
+let currentVargaStyle = "north";
+let currentVargaDivisor = null;
 
 function setStatus(text, isError = false) {
   statusEl.textContent = text;
@@ -34,7 +40,8 @@ function setStatus(text, isError = false) {
 // but disabled rather than hidden: a control that appears and disappears is
 // confusing, and one that looks live but throws reads as a bug.
 const GATED = ["dl-svg", "dl-md", "copy-md", "build-prompt",
-               "copy-prompt", "dl-prompt", "style-north", "style-south"];
+               "copy-prompt", "dl-prompt", "style-north", "style-south",
+               "varga-select", "varga-style-north", "varga-style-south", "dl-varga-svg"];
 
 function setHasChart(ready) {
   for (const id of GATED) $(id).disabled = !ready;
@@ -72,11 +79,16 @@ import datetime, json, os, zoneinfo
 from vedic import __version__
 from vedic.chart import cast as _cast
 from vedic.config import ChartConfig
+from vedic.drsti import RASI_DRSTI_SCHOOL_AFFINITY
 from vedic.markdown import to_markdown
 from vedic.prompt import build_prompt
-from vedic.render import to_svg
+from vedic.rasi import RASI_NAMES, RASI_QUALITY
+from vedic.render import to_svg, to_varga_svg
+from vedic.sodasavarga import (
+    IMPLEMENTED_VARGAS, UNATTESTED_VARGAS, VARGA_CONFIDENCE, VARGA_NAMES,
+)
 from vedic.tzlookup import lookup as _tzlookup
-from vedic.types import BirthInput
+from vedic.types import GRAHA_ORDER, BirthInput, Graha
 
 # Where app.js writes the vendored .se1 files into Pyodide's virtual
 # filesystem (see boot() below) -- passed to chart.cast() as ephe_path so
@@ -92,6 +104,7 @@ _EPHE_PATH = os.environ.get("VEDIC_EPHE_PATH", "/ephe")
 
 _CONFIG_FIELDS = (
     "ayanamsa", "node_mode", "house_system", "dasa_system", "dasa_year_length",
+    "mulatrikona_source",
 )
 
 _STATE = {}
@@ -99,6 +112,115 @@ _STATE = {}
 
 def engine_version():
     return __version__
+
+
+def varga_catalog():
+    """Every varga this engine will compute (name + confidence), plus the
+    three BPHS names it refuses with the specific textual reason for each --
+    the single source of truth for the "Divisional charts" config control,
+    so the page can never offer D3/D27/D60 (UnattestedVargaError by design)
+    or drift out of step with sodasavarga.py's own lists."""
+    return json.dumps({
+        "implemented": [
+            {
+                "divisor": d,
+                "name": VARGA_NAMES.get(d, f"D{d}"),
+                "confidence": VARGA_CONFIDENCE.get(d, ""),
+            }
+            for d in IMPLEMENTED_VARGAS
+        ],
+        "unattested": [
+            {"divisor": d, "reason": reason} for d, reason in UNATTESTED_VARGAS.items()
+        ],
+        "default": list(ChartConfig().vargas),
+    })
+
+
+def _dms(degrees_in_sign):
+    deg = int(degrees_in_sign)
+    minute = int(round((degrees_in_sign - deg) * 60.0))
+    if minute == 60:
+        minute = 0
+        deg += 1
+    if deg >= 30:
+        deg, minute = 29, 59
+    return f"{deg}°{minute:02d}'"
+
+
+def _dignity_payload(chart):
+    placements = {d.graha: d for d in chart.dignity}
+    return [
+        {
+            "graha": name.value,
+            "grade": placements[name].grade.value,
+            "rasi": RASI_NAMES[placements[name].rasi_index],
+            "degrees": _dms(placements[name].degrees_in_sign),
+            "is_deepest": placements[name].is_deepest,
+            "mulatrikona_basis": placements[name].mulatrikona_basis,
+        }
+        for name in GRAHA_ORDER
+    ]
+
+
+def _graha_drsti_payload(chart):
+    casts = {c.graha: c for c in chart.graha_drsti}
+    out = []
+    for name in GRAHA_ORDER:
+        cast = casts[name]
+        out.append({
+            "graha": name.value,
+            "is_node": name in (Graha.RAHU, Graha.KETU),
+            "source_rasi": RASI_NAMES[cast.source_rasi_index],
+            "aspects": [
+                {
+                    "target_rasi": RASI_NAMES[a.target_rasi],
+                    "count": a.count_from_source,
+                    "strength": a.strength.value,
+                }
+                for a in cast.aspects
+            ],
+        })
+    return out
+
+
+def _rasi_drsti_payload(chart):
+    casts = {c.rasi_index: c for c in chart.rasi_drsti}
+    rows = [
+        {
+            "rasi": RASI_NAMES[i],
+            "quality": RASI_QUALITY[i],
+            "targets": [RASI_NAMES[t] for t in sorted(casts[i].targets)],
+        }
+        for i in range(12)
+    ]
+    return {"affinity": RASI_DRSTI_SCHOOL_AFFINITY, "rows": rows}
+
+
+def _vargas_payload(chart):
+    out = []
+    for vc in chart.vargas:
+        entry = {
+            "divisor": vc.divisor,
+            "name": VARGA_NAMES.get(vc.divisor, f"D{vc.divisor}"),
+            "confidence": VARGA_CONFIDENCE.get(vc.divisor, ""),
+            "has_sign": vc.lagna.sign_index is not None,
+        }
+        if entry["has_sign"]:
+            entry["svg_north"] = to_varga_svg(chart, vc.divisor, style="north")
+            entry["svg_south"] = to_varga_svg(chart, vc.divisor, style="south")
+            entry["lagna"] = vc.lagna.sign_name
+            entry["grahas"] = [
+                {"graha": gvp.graha.value, "sign": gvp.placement.sign_name}
+                for gvp in vc.grahas
+            ]
+        else:
+            entry["lagna_lord"] = vc.lagna.lord.value
+            entry["grahas"] = [
+                {"graha": gvp.graha.value, "lord": gvp.placement.lord.value}
+                for gvp in vc.grahas
+            ]
+        out.append(entry)
+    return out
 
 
 def available_timezones():
@@ -126,10 +248,20 @@ def build(spec_json):
     # optional key should fall back to the engine's own default rather than
     # throw a KeyError at the user.
     defaults = ChartConfig()
-    config = ChartConfig(**{
+    config_kwargs = {
         field: spec.get(field) or getattr(defaults, field)
         for field in _CONFIG_FIELDS
-    }).validate()
+    }
+    # "vargas" is a list of divisors, not a scalar -- handled separately
+    # from _CONFIG_FIELDS above. An empty/missing list falls back to the
+    # engine default the same tolerant way every other field does; anything
+    # else (D3/D27/D60 included, if a stale page ever offered them) is
+    # still caught by ChartConfig.validate() below, never silently dropped.
+    vargas_spec = spec.get("vargas")
+    config_kwargs["vargas"] = (
+        tuple(int(v) for v in vargas_spec) if vargas_spec else defaults.vargas
+    )
+    config = ChartConfig(**config_kwargs).validate()
 
     tz_name = spec["tz"]
     zone = zoneinfo.ZoneInfo(tz_name)
@@ -158,6 +290,10 @@ def build(spec_json):
             .strftime("%Y-%m-%d %H:%M:%S UTC"),
         "jd_ut": chart.moment.jd_ut,
         "version": __version__,
+        "dignity": _dignity_payload(chart),
+        "graha_drsti": _graha_drsti_payload(chart),
+        "rasi_drsti": _rasi_drsti_payload(chart),
+        "vargas": _vargas_payload(chart),
     })
 
 
@@ -257,6 +393,7 @@ async function boot() {
     cast = pyodide.globals.get("build");
     makePrompt = pyodide.globals.get("make_prompt");
     suggestTimezone = pyodide.globals.get("suggest_timezone");
+    getVargaCatalog = pyodide.globals.get("varga_catalog");
     const availableTimezones = pyodide.globals.get("available_timezones");
 
     const version = "v" + pyodide.globals.get("engine_version")();
@@ -264,6 +401,7 @@ async function boot() {
     $("version-foot").textContent = version;
 
     populateTimezones(JSON.parse(availableTimezones()));
+    populateVargaConfig(JSON.parse(getVargaCatalog()));
 
     // Never cached: this is how you confirm a deploy actually landed.
     try {
@@ -302,6 +440,39 @@ function populateTimezones(zones) {
   }
 }
 
+// Builds the "Divisional charts" checklist from the engine's own
+// varga_catalog() -- the page never hard-codes which divisors exist, so it
+// can never offer D3/D27/D60 (UnattestedVargaError by design) or drift out
+// of step with sodasavarga.py's implemented/unattested split.
+function populateVargaConfig(catalog) {
+  const box = $("vargas-config");
+  box.innerHTML = "";
+  for (const v of catalog.implemented) {
+    const label = document.createElement("label");
+    const checked = catalog.default.includes(v.divisor) ? "checked" : "";
+    label.innerHTML =
+      `<input type="checkbox" value="${v.divisor}" data-divisor="${v.divisor}" ${checked}>` +
+      `D${v.divisor} — ${escapeHtml(v.name)}`;
+    box.appendChild(label);
+  }
+
+  const unattestedBox = $("vargas-unattested");
+  unattestedBox.innerHTML = "";
+  for (const v of catalog.unattested) {
+    const label = document.createElement("label");
+    label.className = "unattested";
+    label.innerHTML =
+      `<input type="checkbox" disabled>D${v.divisor} — not offered` +
+      `<span class="unattested-reason">${escapeHtml(v.reason)}</span>`;
+    unattestedBox.appendChild(label);
+  }
+}
+
+function readVargasConfig() {
+  return [...document.querySelectorAll('#vargas-config input[type="checkbox"]:checked')]
+    .map((el) => parseInt(el.dataset.divisor, 10));
+}
+
 function readForm() {
   return {
     date: $("date").value,
@@ -314,6 +485,8 @@ function readForm() {
     house_system: $("house_system").value,
     dasa_system: $("dasa_system").value,
     dasa_year_length: $("dasa_year_length").value,
+    mulatrikona_source: $("mulatrikona_source").value,
+    vargas: readVargasConfig(),
   };
 }
 
@@ -403,16 +576,146 @@ function updateMeta(result) {
   $("meta-jd").textContent = result.jd_ut.toFixed(6);
 }
 
+// Display labels only -- mirrors vedic/dignity.py's DignityGrade values
+// (stable ASCII identifiers, per CLAUDE.md rule 6) the same way
+// AYANAMSA_LABEL mirrors config.py's ayanamsa strings.
+const DIGNITY_GRADE_LABEL = {
+  ucca: "ucca (exalted)",
+  mulatrikona: "mūlatrikoṇa",
+  svaksetra: "svakṣetra (own sign)",
+  nica: "nīca (debilitated)",
+  neutral: "neutral",
+};
+
+function renderDignity(rows) {
+  const head = "<tr><th>Graha</th><th>Grade</th><th>Rāśi</th><th>Deg in sign</th>"
+    + "<th>Deepest point</th><th>Mūlatrikoṇa basis</th></tr>";
+  const body = rows.map((d) => "<tr>"
+    + `<td>${escapeHtml(d.graha)}</td>`
+    + `<td>${DIGNITY_GRADE_LABEL[d.grade] || escapeHtml(d.grade)}</td>`
+    + `<td>${escapeHtml(d.rasi)}</td>`
+    + `<td>${escapeHtml(d.degrees)}</td>`
+    + `<td>${d.is_deepest ? "yes" : "--"}</td>`
+    + `<td>${d.mulatrikona_basis ? escapeHtml(d.mulatrikona_basis) : "--"}</td>`
+    + "</tr>").join("");
+  $("dignity-table").innerHTML = `<div class="tablewrap"><table>${head}${body}</table></div>`;
+}
+
+// Graha-drsti: Rahu/Ketu are shown as visibly "not applicable", never as a
+// blank cell that could read as "no aspects found" -- see drsti.py's module
+// docstring and this project's CLAUDE.md on why the nodes are excluded from
+// this dristi system by an explicit check, not a silent fallthrough.
+function renderGrahaDrsti(rows) {
+  const head = "<tr><th>Graha</th><th>Own rāśi</th>"
+    + "<th>Aspects cast (target rāśi @ strength)</th></tr>";
+  const body = rows.map((c) => {
+    let detail;
+    if (c.aspects.length) {
+      detail = c.aspects.map((a) => `${escapeHtml(a.target_rasi)} @ ${a.strength.toFixed(2)}`).join(", ");
+    } else if (c.is_node) {
+      detail = "<em>Not applicable -- Rāhu/Ketu are not named in any dṛṣṭi verse "
+        + "(BJ 2.13; BPHS 8.01-09; 26.01-13)</em>";
+    } else {
+      detail = "--";
+    }
+    return `<tr><td>${escapeHtml(c.graha)}</td><td>${escapeHtml(c.source_rasi)}</td><td>${detail}</td></tr>`;
+  }).join("");
+  $("graha-drsti-table").innerHTML = `<div class="tablewrap"><table>${head}${body}</table></div>`;
+}
+
+function renderRasiDrsti(data) {
+  $("rasi-drsti-affinity").innerHTML =
+    `<strong>School affinity: ${escapeHtml(data.affinity)}</strong>`;
+  const head = "<tr><th>Rāśi</th><th>Quality</th><th>Sees</th></tr>";
+  const body = data.rows.map((r) => "<tr>"
+    + `<td>${escapeHtml(r.rasi)}</td>`
+    + `<td>${escapeHtml(r.quality)}</td>`
+    + `<td>${r.targets.map(escapeHtml).join(", ")}</td>`
+    + "</tr>").join("");
+  $("rasi-drsti-table").innerHTML = `<div class="tablewrap"><table>${head}${body}</table></div>`;
+}
+
+// Vargas tab: a divisor selector plus (for sign-based vargas) the same
+// style toggle the Chart tab uses, or (D2/D30) a lord table -- never an
+// empty/invented diagram, see render.py's to_varga_svg docstring.
+function populateVargaSelect() {
+  const sel = $("varga-select");
+  sel.innerHTML = "";
+  for (const v of last.vargas) {
+    const opt = document.createElement("option");
+    opt.value = String(v.divisor);
+    opt.textContent = `D${v.divisor} — ${v.name}`;
+    sel.appendChild(opt);
+  }
+}
+
+function showVarga(divisor) {
+  const v = last.vargas.find((x) => x.divisor === divisor);
+  if (!v) return;
+  currentVargaDivisor = divisor;
+  $("varga-select").value = String(divisor);
+  $("varga-confidence").textContent = `Confidence: ${v.confidence}`;
+  $("varga-style-north").hidden = !v.has_sign;
+  $("varga-style-south").hidden = !v.has_sign;
+  $("varga-scroll-hint").hidden = !v.has_sign;
+  $("dl-varga-svg").hidden = !v.has_sign;
+  if (v.has_sign) {
+    $("varga-chart").hidden = false;
+    $("varga-table").hidden = true;
+    showVargaStyle(currentVargaStyle);
+  } else {
+    $("varga-chart").hidden = true;
+    $("varga-chart").innerHTML = "";
+    $("varga-table").hidden = false;
+    const headRow = "<tr><th>Graha</th><th>Lord</th></tr>";
+    const bodyRows = [`<tr><td><em>Lagna</em></td><td>${escapeHtml(v.lagna_lord)}</td></tr>`]
+      .concat(v.grahas.map((g) => `<tr><td>${escapeHtml(g.graha)}</td><td>${escapeHtml(g.lord)}</td></tr>`))
+      .join("");
+    $("varga-table").innerHTML =
+      `<p class="hint">BPHS names a graha lord for each division of D${v.divisor}, not a rāśi -- `
+      + "no diagram is drawn (see render.py's to_varga_svg). This engine does not invent a "
+      + "lord-to-sign mapping; for D30 in particular, each of the five lords owns two signs, so "
+      + "any such mapping would be modern convention, not text.</p>"
+      + `<div class="tablewrap"><table>${headRow}${bodyRows}</table></div>`;
+  }
+}
+
+function showVargaStyle(style) {
+  currentVargaStyle = style;
+  const v = last.vargas.find((x) => x.divisor === currentVargaDivisor);
+  if (!v || !v.has_sign) return;
+  $("varga-chart").innerHTML = style === "south" ? v.svg_south : v.svg_north;
+  $("varga-style-north").classList.toggle("is-on", style === "north");
+  $("varga-style-south").classList.toggle("is-on", style === "south");
+}
+
 function run(event) {
   event.preventDefault();
   if (!cast) return;
   setStatus("Casting…");
   try {
     const result = JSON.parse(cast(JSON.stringify(readForm())));
-    last = { svgNorth: result.svg_north, svgSouth: result.svg_south, md: result.md, prompt: "" };
+    last = {
+      svgNorth: result.svg_north, svgSouth: result.svg_south, md: result.md, prompt: "",
+      dignity: result.dignity, grahaDrsti: result.graha_drsti, rasiDrsti: result.rasi_drsti,
+      vargas: result.vargas,
+    };
     showStyle(currentStyle);
     $("md").innerHTML = renderReport(result.md);
     $("prompt").hidden = true;
+    renderDignity(last.dignity);
+    renderGrahaDrsti(last.grahaDrsti);
+    renderRasiDrsti(last.rasiDrsti);
+    populateVargaSelect();
+    // Default the Vargas tab to the first non-D1 divisor when one was
+    // requested -- D1 is already the Chart tab's own diagram, so opening
+    // Vargas straight onto a second copy of it is a needless first
+    // impression even though D1 is a legitimate varga selection (BPHS
+    // 6.03-04 does name kshetra) and stays reachable from the dropdown.
+    if (last.vargas.length) {
+      const initial = last.vargas.find((v) => v.divisor !== 1) || last.vargas[0];
+      showVarga(initial.divisor);
+    }
     updateMeta(result);
     setHasChart(true);
     statusEl.classList.remove("stale");
@@ -459,6 +762,19 @@ $("tabs").addEventListener("click", (e) => {
 
 $("style-north").addEventListener("click", () => { if (!$("style-north").disabled) showStyle("north"); });
 $("style-south").addEventListener("click", () => { if (!$("style-south").disabled) showStyle("south"); });
+
+$("varga-select").addEventListener("change", (e) => showVarga(parseInt(e.target.value, 10)));
+$("varga-style-north").addEventListener("click", () => { if (!$("varga-style-north").disabled) showVargaStyle("north"); });
+$("varga-style-south").addEventListener("click", () => { if (!$("varga-style-south").disabled) showVargaStyle("south"); });
+$("dl-varga-svg").addEventListener("click", () => {
+  const v = last.vargas.find((x) => x.divisor === currentVargaDivisor);
+  if (!v || !v.has_sign) return;
+  download(
+    `vedic-chart-D${v.divisor}-${currentVargaStyle}.svg`,
+    currentVargaStyle === "south" ? v.svg_south : v.svg_north,
+    "image/svg+xml"
+  );
+});
 
 // Any edit to the birth data invalidates the cast chart.
 $("form").addEventListener("input", markStale);

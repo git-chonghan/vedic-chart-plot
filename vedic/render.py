@@ -36,6 +36,25 @@ Every rendered chart states its ayanāṃśa (name + numeric value), node mode a
 house system in a legible header -- not a comment. A chart that does not
 state these is not reproducible.
 
+## Divisional charts (varga)
+
+`to_varga_svg` renders one divisional chart (D9, D10, ...) using this exact
+same North/South Indian geometry, fed `sodasavarga`'s division-sign
+placements instead of D1's own rāśi placements -- a varga chart is not a
+second diagram style, just this one renderer fed different signs. Every
+varga rendering carries a bold, high-contrast banner naming the divisor and
+its IAST name (e.g. "Divisional chart: D9 -- Navāṃśa") above the usual
+ayanāṃśa/node/house-system line, so it can never be mistaken for the D1
+rāśi cakra at a glance -- see `_header`'s `varga_label` parameter.
+
+**D2 (horā) and D30 (triṃśāṃśa) are refused, not rendered empty.** BPHS
+names a graha *lord* per division for these two, not a rāśi (see
+`sodasavarga.py`'s module docstring) -- there is no sign to place in a
+cell. `to_varga_svg` raises `ValueError` for them rather than drawing a
+blank diagram or inventing a lord-to-sign mapping; present them as a lord
+table instead (the caller's job -- see `markdown.py`'s `_vargas_section`
+for the table shape this project already uses).
+
 ## Cell contents
 
 Per [[chart-layout]] "What is written inside a cell": each *graha* present
@@ -73,9 +92,10 @@ reasoning applies here verbatim):
 
 import html
 
+from .sodasavarga import VARGA_NAMES
 from .types import Chart, Graha, GRAHA_ORDER
 
-__all__ = ["to_svg", "LIGHT", "DARK", "STYLES"]
+__all__ = ["to_svg", "to_varga_svg", "LIGHT", "DARK", "STYLES"]
 
 STYLES = ("north", "south")
 
@@ -201,6 +221,36 @@ def _graha_lines(chart: Chart) -> dict[int, list[str]]:
         marker = "(R)" if gp.is_retrograde else ""
         line = f"{name.value} {_format_dms(gp.rasi.degrees_in_sign)}{marker}"
         by_rasi[gp.rasi.index].append(line)
+    return by_rasi
+
+
+def _varga_graha_lines(chart: Chart, varga_chart) -> dict[int, list[str]]:
+    """rasi index (0-11) -> list of one-line-per-graha strings for one
+    divisional chart's placements (`varga_chart.grahas`, in `GRAHA_ORDER`
+    per `VargaChart`'s docstring).
+
+    Unlike `_graha_lines`, no degrees-into-sign figure is shown: a varga
+    division is itself the finest unit `sodasavarga.varga_of` reports (a
+    `division_index`, not a further continuous degree within the varga
+    sign) -- printing a fabricated sub-degree would imply a precision this
+    scheme does not carry. The retrograde marker is still read off the
+    *original* `GrahaPlacement.is_retrograde` -- retrogression is a fact
+    about the graha's own motion, unchanged by which division scheme is
+    being viewed.
+
+    Only called for a `varga_chart` whose placements carry a `sign_index`
+    (`to_varga_svg` refuses to call this for D2/D30's lord-only shape) --
+    but guards each placement individually regardless, matching the
+    defensive style of this module's other internals.
+    """
+    by_rasi: dict[int, list[str]] = {i: [] for i in range(12)}
+    is_retro = {gp.graha: gp.is_retrograde for gp in chart.grahas}
+    for gvp in varga_chart.grahas:
+        placement = gvp.placement
+        if placement.sign_index is None:  # pragma: no cover -- guarded by to_varga_svg
+            continue
+        marker = " (R)" if is_retro.get(gvp.graha, False) else ""
+        by_rasi[placement.sign_index].append(f"{gvp.graha.value}{marker}")
     return by_rasi
 
 
@@ -390,10 +440,15 @@ def _polygon_centroid(points):
     return x, y
 
 
-def _north_diagram(chart, size, ox, oy):
-    """One `<g>` for the whole North Indian square, translated to (ox, oy)."""
-    lagna_index = chart.lagna.index
-    by_rasi = _graha_lines(chart)
+def _north_diagram(lagna_index, by_rasi, size, ox, oy):
+    """One `<g>` for the whole North Indian square, translated to (ox, oy).
+
+    Takes `lagna_index` and `by_rasi` (rasi index -> cell lines) directly
+    rather than a `Chart`, so `to_svg` and `to_varga_svg` can both drive
+    this exact same geometry off different sign placements -- a varga
+    chart is D1's renderer fed different placements, not a second
+    renderer (see module docstring's "Divisional charts" section).
+    """
     out = [f'<g transform="translate({ox:.1f},{oy:.1f})">']
     out.append(
         f'<rect class="north-bg" x="0" y="0" width="{size}" height="{size}" '
@@ -421,7 +476,7 @@ def _north_diagram(chart, size, ox, oy):
         cx, _cy = _polygon_centroid(points)
         ys = [p[1] for p in points]
         top, bottom = min(ys), max(ys)
-        lines = by_rasi[rasi_index]
+        lines = by_rasi.get(rasi_index, [])
         num_size = 13 if is_kendra else 10
         base_body_size = 11 if is_kendra else 9
         rows = _fit_north_cell_rows(
@@ -434,10 +489,12 @@ def _north_diagram(chart, size, ox, oy):
     return "".join(out)
 
 
-def _south_diagram(chart, cell, ox, oy):
-    """One `<g>` for the whole South Indian 4x4-minus-centre grid."""
-    lagna_index = chart.lagna.index
-    by_rasi = _graha_lines(chart)
+def _south_diagram(lagna_index, by_rasi, cell, ox, oy):
+    """One `<g>` for the whole South Indian 4x4-minus-centre grid.
+
+    Same `lagna_index`/`by_rasi` split as `_north_diagram` -- see that
+    function's docstring.
+    """
     out = [f'<g transform="translate({ox:.1f},{oy:.1f})">']
 
     for rasi_index, (row, col) in _SOUTH_GRID.items():
@@ -463,7 +520,7 @@ def _south_diagram(chart, cell, ox, oy):
                 f'font-size="10" font-weight="700" fill="{LIGHT["accent"]}">Asc</text>'
             )
 
-        lines = by_rasi[rasi_index]
+        lines = by_rasi.get(rasi_index, [])
         cx = x + cell / 2.0
         body_top = y + (16 if is_lagna else 4)
         out.append(_text_block(cx, body_top, y + cell - 4, lines, 11, 4))
@@ -473,11 +530,17 @@ def _south_diagram(chart, cell, ox, oy):
     return "".join(out)
 
 
-def _header(chart, width, height):
+def _header(chart, width, height, varga_label=None):
     """The mandatory ayanamsa/node/house-system annotation (CLAUDE.md rule
     2) -- legible header text, not a comment. `chart.config` is typed
     loosely as `object` in types.py to avoid an import cycle; the fields
     read here (`node_mode`, `house_system`) are `ChartConfig`'s own.
+
+    `varga_label`, when given (`to_varga_svg` only), adds a bold,
+    contrasting banner line above the usual ayanamsa/node/house-system
+    text -- naming the divisor and its IAST name so a divisional chart can
+    never be mistaken for the D1 rāśi cakra at a glance (module docstring's
+    "Divisional charts" section).
     """
     ayanamsa_label = AYANAMSA_DISPLAY.get(chart.ayanamsa_name, chart.ayanamsa_name.title())
     node_mode = getattr(chart.config, "node_mode", "mean")
@@ -488,11 +551,25 @@ def _header(chart, width, height):
         f"({chart.ayanamsa_value:.4f}°) · {node_label} · "
         f"House system: {house_system}"
     )
+    if varga_label is None:
+        return (
+            f'<rect class="header-bg" x="0" y="0" width="{width}" height="{height}" '
+            f'fill="{LIGHT["header-bg"]}"/>'
+            f'<text class="header" x="{width / 2:.1f}" y="{height / 2 + 5:.1f}" '
+            f'text-anchor="middle" font-size="14" font-weight="600" fill="{LIGHT["ink"]}">'
+            f"{_esc(text)}</text>"
+        )
+    band_h = 24
     return (
         f'<rect class="header-bg" x="0" y="0" width="{width}" height="{height}" '
         f'fill="{LIGHT["header-bg"]}"/>'
-        f'<text class="header" x="{width / 2:.1f}" y="{height / 2 + 5:.1f}" '
-        f'text-anchor="middle" font-size="14" font-weight="600" fill="{LIGHT["ink"]}">'
+        f'<rect class="varga-band" x="0" y="0" width="{width}" height="{band_h}" '
+        f'fill="{LIGHT["accent"]}"/>'
+        f'<text class="varga-label" x="{width / 2:.1f}" y="{band_h / 2 + 5:.1f}" '
+        f'text-anchor="middle" font-size="14" font-weight="700" fill="{LIGHT["surface"]}">'
+        f"{_esc(varga_label)}</text>"
+        f'<text class="header" x="{width / 2:.1f}" y="{band_h + (height - band_h) / 2 + 5:.1f}" '
+        f'text-anchor="middle" font-size="12" font-weight="500" fill="{LIGHT["ink"]}">'
         f"{_esc(text)}</text>"
     )
 
@@ -511,6 +588,8 @@ def _dark_rules():
         (".cell-line", f"fill:{d['ink-2']}"),
         (".lagna-diag", f"stroke:{d['accent']}"),
         (".title", f"fill:{d['ink']}"),
+        (".varga-band", f"fill:{d['accent']}"),
+        (".varga-label", f"fill:{d['surface']}"),
     ]
     return "".join(f"{sel}{{{decl}}}" for sel, decl in pairs)
 
@@ -555,13 +634,13 @@ def to_svg(chart: Chart, style: str = "north", font_family: str = DEFAULT_FONT) 
         diagram = 560
         width = diagram + margin * 2
         height = diagram + margin * 2 + header_h
-        body = _north_diagram(chart, diagram, margin, margin + header_h)
+        body = _north_diagram(chart.lagna.index, _graha_lines(chart), diagram, margin, margin + header_h)
     else:
         cell = 130
         diagram = cell * 4
         width = diagram + margin * 2
         height = diagram + margin * 2 + header_h
-        body = _south_diagram(chart, cell, margin, margin + header_h)
+        body = _south_diagram(chart.lagna.index, _graha_lines(chart), cell, margin, margin + header_h)
 
     ayanamsa_label = AYANAMSA_DISPLAY.get(chart.ayanamsa_name, chart.ayanamsa_name.title())
     style_label = "North Indian" if style == "north" else "South Indian"
@@ -578,6 +657,84 @@ def to_svg(chart: Chart, style: str = "north", font_family: str = DEFAULT_FONT) 
         f"<style>{_STYLE}</style>",
         f'<rect class="bg" x="0" y="0" width="{width}" height="{height}" fill="{LIGHT["surface"]}"/>',
         _header(chart, width, header_h),
+        body,
+        "</svg>",
+    ]
+    return "".join(parts)
+
+
+def to_varga_svg(chart: Chart, divisor: int, style: str = "north", font_family: str = DEFAULT_FONT) -> str:
+    """Render one divisional chart (varga) already computed on `chart`
+    (`divisor` must be in `chart.config.vargas` at cast time -- see
+    `chart.varga`) using this exact same North/South Indian geometry, fed
+    `sodasavarga`'s division-sign placements instead of D1's own. See
+    module docstring's "Divisional charts" section.
+
+    Raises `ValueError` for:
+    * an unknown `style` (same as `to_svg`);
+    * a `divisor` not present on `chart.vargas` (it must be listed in
+      `ChartConfig.vargas` before the chart is cast -- `chart.py` never
+      computes a varga on demand);
+    * D2 or D30 -- BPHS names a graha *lord* per division for these, not a
+      rāśi (`sodasavarga.py`'s module docstring), so there is no sign to
+      draw. This function refuses rather than rendering an empty diagram
+      or inventing a lord-to-sign mapping -- present these two as a lord
+      table instead (the caller's job).
+    """
+    if style not in STYLES:
+        raise ValueError(
+            f"style must be one of {STYLES}, got {style!r} "
+            "(East Indian is deliberately out of scope -- see module docstring)"
+        )
+    try:
+        varga = chart.varga(divisor)
+    except StopIteration:
+        raise ValueError(
+            f"D{divisor} was not computed for this chart -- it must be listed in "
+            "ChartConfig.vargas before the chart is cast (see config.py/chart.py); "
+            "to_varga_svg never computes a varga on demand"
+        ) from None
+    if varga.lagna.sign_index is None:
+        raise ValueError(
+            f"D{divisor} has no rāśi to draw -- BPHS names a graha lord per division "
+            "here, not a sign (see sodasavarga.py's module docstring), so this "
+            "function refuses to invent one. Present D2/D30 as a lord table instead "
+            "of calling to_varga_svg for them."
+        )
+
+    lagna_index = varga.lagna.sign_index
+    by_rasi = _varga_graha_lines(chart, varga)
+    varga_name = VARGA_NAMES.get(divisor, f"D{divisor}")
+    varga_label = f"Divisional chart: D{divisor} — {varga_name}"
+
+    margin = 16
+    header_h = 58  # 24px varga banner + the usual 34px ayanamsa/node/house line
+    if style == "north":
+        diagram = 560
+        width = diagram + margin * 2
+        height = diagram + margin * 2 + header_h
+        body = _north_diagram(lagna_index, by_rasi, diagram, margin, margin + header_h)
+    else:
+        cell = 130
+        diagram = cell * 4
+        width = diagram + margin * 2
+        height = diagram + margin * 2 + header_h
+        body = _south_diagram(lagna_index, by_rasi, cell, margin, margin + header_h)
+
+    style_label = "North Indian" if style == "north" else "South Indian"
+    aria = (
+        f"{style_label} D{divisor} ({varga_name}) divisional chart, "
+        f"lagna in {varga.lagna.sign_name}"
+    )
+
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
+        f'viewBox="0 0 {width} {height}" role="img" font-family={font_family!r} '
+        f'aria-label="{_esc(aria)}">',
+        f"<title>{_esc(aria)}</title>",
+        f"<style>{_STYLE}</style>",
+        f'<rect class="bg" x="0" y="0" width="{width}" height="{height}" fill="{LIGHT["surface"]}"/>',
+        _header(chart, width, header_h, varga_label=varga_label),
         body,
         "</svg>",
     ]
