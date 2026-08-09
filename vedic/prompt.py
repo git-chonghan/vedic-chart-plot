@@ -29,11 +29,17 @@ not surface it on its own:
 2. **Provenance flags** on specific rules this engine implements -- the
    13°20' nakṣatra arithmetic, the Vimśottarī Mercury=17 emendation, the
    status of Vimśottarī itself among daśā systems, the antardaśā formula,
-   and the daśā year-length convention -- each graded the way the wiki
-   grades it (`engine`/derived/emended/standard-practice), not silently
-   presented as scripture.
-3. **What the engine does not compute at all** -- dṛṣṭi, dignity,
-   ṣoḍaśavarga, yoga, aṣṭakavarga, āyurdāya -- from
+   the daśā year-length convention, dignity's triple-sourced exaltation
+   degrees (with Jupiter's named exception), the BJ/BPHS mūlatrikoṇa
+   divergence, both dṛṣṭi systems' grading (and the nodes' exclusion from
+   both), and the ṣoḍaśavarga scope (thirteen computed, three refused) --
+   each graded the way the wiki grades it (`engine`/derived/emended/
+   standard-practice/high/medium/unconfirmed), not silently presented as
+   scripture.
+3. **What the engine does not compute at all** -- *now* only **yoga**,
+   **aṣṭakavarga** and **āyurdāya** (dṛṣṭi, dignity and ṣoḍaśavarga moved out
+   of this list once `chart.py` was wired to compute them; see sections 10-13
+   below and item 2's provenance flags for their scope and caveats) -- from
    chart-calculation-pipeline.md's "What this domain still owes a builder".
 
 Also carried: the domain-wide caution (`_domain.md`) that Parāśarī and
@@ -47,9 +53,17 @@ import zoneinfo
 
 from . import __version__
 from .dasa import jd_to_datetime
-from .types import GRAHA_ORDER, BirthInput, Chart
+from .rasi import RASI_NAMES
+from .sodasavarga import VARGA_NAMES
+from .types import GRAHA_ORDER, BirthInput, Chart, Graha
 
-__all__ = ["build_prompt", "NOT_COMPUTED", "OPEN_QUESTIONS", "PROVENANCE_LEDGER"]
+__all__ = [
+    "build_prompt",
+    "NOT_COMPUTED",
+    "NOW_COMPUTED_NOTE",
+    "OPEN_QUESTIONS",
+    "PROVENANCE_LEDGER",
+]
 
 
 def _dms(degrees_in_sign: float) -> str:
@@ -155,23 +169,70 @@ PROVENANCE_LEDGER = """\
   states a day-count for one daśā "year". This chart's setting (below) is one of three
   candidates this engine supports (mean sidereal year, 360-day civil/*savana* year, or a
   365.25-day calendar year) -- changing it moves every mahādaśā/antardaśā date by weeks to
-  months over a multi-decade span.\
+  months over a multi-decade span.
+- **Dignity (ucca/nīca/mūlatrikoṇa/svakṣetra) -- unusually well-attested, with one named
+  exception.** The classical seven's exaltation degrees are **triple-sourced**: BJ 1.13's
+  word-numerals, independently corroborated digit-for-digit by Iyer's 1885 translation, and
+  independently restated in BPHS's own word-numerals at BPHS 3.49-50 -- agreement across three
+  independent readings is unusually strong for this domain. Two exceptions are carried through
+  rather than smoothed over: **Guru (Jupiter)'s BPHS word is `bphs_confidence: unconfirmed`**
+  -- BPHS 3.50's word *akṣāḥ* (expected value 5) more commonly encodes 2 in the bhūta-saṃkhya
+  conventions the wiki author knows, so Jupiter's 5° figure rests on BJ 1.13 + Iyer 1885 alone,
+  not on this BPHS word; and **Maṅgala (Mars) and Śukra (Venus) are `medium`-confidence**
+  multiplicative word-numeral decodings on both the BJ and BPHS side (e.g. *manu-yuk* read as
+  14x2=28). Rāhu/Ketu have a narrower, BPHS-46.35-36-only treatment (sign only, no degrees, no
+  debilitation at all) and never reach `svakṣetra` even though BPHS records an own-house sign
+  for them, because that fact sits in the daśā chapter (not the main dignity chapter), is more
+  weakly sourced than the classical seven's BJ 1.06 lordship, and BPHS itself records a
+  disputed *kenacit* ("according to some") alternate for it.
+- **Mūlatrikoṇa -- a real BJ/BPHS divergence, not a gap.** BJ 1.14 names the mūlatrikoṇa sign
+  for each of the seven classical grahas and stops there; BPHS 3.51-54 alone additionally gives
+  a degree-arc within that sign. This chart's `mulatrikona_source` setting (below) decides
+  which reading is in force -- `"bphs_arc"` (**default**, BPHS's finer degree-arc, distinguishes
+  mūlatrikoṇa from svakṣetra within the sign for the five grahas where they coincide) or
+  `"bj_sign"` (BJ's coarser whole-sign reading, which assigns the entire sign to mūlatrikoṇa and
+  never reaches svakṣetra there for those same five grahas). Treat this as two legitimate,
+  disagreeing readings, not a bug in either -- and never silently switch between them mid-reading.
+- **Dṛṣṭi (aspect) -- two structurally separate systems, never to be merged.** **Graha-dṛṣṭi**
+  (BJ 2.13, `confidence: high`) is corroborated by BPHS 26.03-04, which credits the rule to
+  *pūrvācāryaiḥ* ("earlier teachers") rather than claiming it as new -- a rare point of
+  agreement between the two texts in a domain where they usually diverge. BPHS's own
+  degree-precise *ati-sphuṭā* refinement (26.05b-26.12) is **deliberately not implemented**
+  (graded `confidence: low` on the wiki -- a dense, multi-case numeric formula it declined to
+  reconstruct rather than risk a wrong digit). **Rāśi-dṛṣṭi** (BPHS ch. 8 only, `confidence:
+  medium`, the wiki's own reconstruction from the general principle plus the ch. 8
+  *dṛṣṭi-cakra* diagram, not a verse-by-verse enumeration) has **no Bṛhajjātaka counterpart at
+  all** and carries a **Jaimini affinity** -- an editorial characterisation on the wiki, *not*
+  BPHS ch. 8's own label for itself (BPHS never uses the word "Jaimini" in that chapter).
+  Per section 5's Parāśarī/Jaimini caution, treat graha-dṛṣṭi and rāśi-dṛṣṭi below as two
+  different traditions' answers to "does X aspect Y" -- **they can disagree outright** -- and
+  never average or merge them into one aspected/not-aspected verdict. **Neither system computes
+  an aspect for Rāhu/Ketu**: no dṛṣṭi verse in either text names the nodes, and this engine does
+  not extend the classical seven's rule to them by inference.
+- **Vargas (divisional charts) -- three are refused, not merely unimplemented.** Of the sixteen
+  vargas BPHS 6.03-04 names, this engine computes thirteen and **refuses** D3, D27 and D60 with
+  an explicit error naming the specific unparsed word in each case (D3: BPHS 6.07-08's
+  *carādiṣu* qualifier, unconfirmed whether it extends past movable signs; D27: BPHS 6.26's
+  closing phrase, not confidently parseable into a starting-sign formula; D60: BPHS 6.33's
+  divisor-word *yama-arka*, not independently decoded) -- these are genuine gaps the source
+  recension leaves, not vargas this engine simply never got around to implementing. **D2 (horā)
+  and D30 (triṃśāṃśa) report a graha lord, not a rāśi** -- BPHS 6.06/6.27 name which planet
+  rules each division, and inventing a lord-to-sign mapping (as some modern software does) would
+  be exactly the kind of uncited rule CLAUDE.md forbids; for D30 specifically, each of the five
+  lords owns **two** signs, so any such mapping is modern convention, not text. This chart
+  computes only the vargas listed under `vargas` in section 2 above -- see section 13 below for
+  the results.\
 """
 
 # --------------------------------------------------------------------------
 # What the engine does not compute -- chart-calculation-pipeline.md's
-# "What this domain still owes a builder", plus the pipeline's own explicit
-# scope note ("none is needed to plot a D1 chart").
+# "What this domain still owes a builder", less the three items chart.py now
+# computes (dṛṣṭi, dignity, ṣoḍaśavarga -- see sections 10-13 below and the
+# provenance ledger above for their scope and grading). This list is
+# contractual: it must name exactly yoga/aṣṭakavarga/āyurdāya and nothing the
+# engine actually computes -- see tests/test_prompt.py.
 # --------------------------------------------------------------------------
 NOT_COMPUTED = """\
-- **dṛṣṭi (aspects)** -- neither BJ's planetary aspect rules nor BPHS ch. 8's *rāśi-dṛṣṭi*
-  are computed. Do not describe planets as aspecting, opposing or "seeing" one another; that
-  is not in the data below.
-- **dignity** -- exaltation (*ucca*), debilitation (*nīca*), mūlatrikoṇa and own-sign status
-  are not computed or annotated. Do not grade a placement as strong or weak on dignity
-  grounds; that grading is not in the data below.
-- **ṣoḍaśavarga (divisional charts)** -- no navāṃśa (D9) or any other divisional chart is
-  computed. This is the D1 (rāśi) chart only. Do not reason about a navāṃśa placement.
 - **yoga** -- no planetary combination (rāja yoga, dhana yoga, and the like) is detected or
   flagged. If you identify what looks like a yoga from the raw positions below, say so as
   your own inference, not as something the engine verified.
@@ -182,6 +243,16 @@ NOT_COMPUTED = """\
 
 None of the above is "we checked and found nothing" -- it is "not computed by this engine at
 all." Treat every item above as a genuine gap, not a signal that the chart lacks it.\
+"""
+
+NOW_COMPUTED_NOTE = """\
+Dṛṣṭi (both graha- and rāśi-dṛṣṭi), dignity and ṣoḍaśavarga (divisional charts) are now
+computed by this engine -- sections 10-13 below -- each with the provenance grade stated in
+item 2 above. They are deliberately absent from the "not computed" list in section 14: do not
+treat their absence there as a reason to distrust or ignore the data in sections 10-13, and do
+not treat their *presence* there as license to compute a dṛṣṭi/dignity/varga rule this engine
+does not state (e.g. BPHS's ati-sphuṭā aspect, a D30 lord-to-sign mapping, or D3/D27/D60) --
+stay within exactly what sections 10-13 give you.\
 """
 
 PARASARI_JAIMINI_CAUTION = """\
@@ -276,6 +347,70 @@ def _dasa_block(chart: Chart, birth: BirthInput | None) -> str:
     return "\n".join(lines)
 
 
+def _dignity_block(chart: Chart) -> str:
+    placements = {d.graha: d for d in chart.dignity}
+    lines = []
+    for name in GRAHA_ORDER:
+        d = placements[name]
+        deepest = " (at the exact deepest-point degree)" if d.is_deepest else ""
+        basis = f", mūlatrikoṇa basis: {d.mulatrikona_basis}" if d.mulatrikona_basis else ""
+        lines.append(
+            f"- **{name.value}**: {d.grade.value} ({RASI_NAMES[d.rasi_index]} "
+            f"{_dms(d.degrees_in_sign)}){deepest}{basis}"
+        )
+    return "\n".join(lines)
+
+
+def _graha_drsti_block(chart: Chart) -> str:
+    casts = {c.graha: c for c in chart.graha_drsti}
+    lines = []
+    for name in GRAHA_ORDER:
+        cast = casts[name]
+        if not cast.aspects:
+            reason = " (Rāhu/Ketu -- not named in any dṛṣṭi verse)" if name in (
+                Graha.RAHU, Graha.KETU
+            ) else ""
+            lines.append(f"- **{name.value}** (in {RASI_NAMES[cast.source_rasi_index]}): none{reason}")
+        else:
+            targets = "; ".join(
+                f"{RASI_NAMES[a.target_rasi]} ({a.strength.value:.2f})" for a in cast.aspects
+            )
+            lines.append(f"- **{name.value}** (in {RASI_NAMES[cast.source_rasi_index]}): {targets}")
+    return "\n".join(lines)
+
+
+def _rasi_drsti_block(chart: Chart) -> str:
+    casts = {c.rasi_index: c for c in chart.rasi_drsti}
+    lines = []
+    for i in range(12):
+        cast = casts[i]
+        targets = ", ".join(RASI_NAMES[t] for t in sorted(cast.targets))
+        lines.append(f"- **{RASI_NAMES[i]}** sees: {targets}")
+    return "\n".join(lines)
+
+
+def _vargas_block(chart: Chart) -> str:
+    if not chart.vargas:
+        return "(no vargas requested -- `vargas` in section 2 above is empty)"
+    parts = []
+    for vc in chart.vargas:
+        name = VARGA_NAMES.get(vc.divisor, f"D{vc.divisor}")
+        parts.append(f"**D{vc.divisor} ({name})**:")
+        if vc.lagna.sign_index is not None:
+            parts.append(f"- Lagna: {vc.lagna.sign_name}")
+        else:
+            parts.append(
+                f"- Lagna: lord {vc.lagna.lord.value} (no rāśi reported -- BPHS names a graha "
+                "lord for this division; see item 2's provenance ledger)"
+            )
+        for gvp in vc.grahas:
+            p = gvp.placement
+            result = p.sign_name if p.sign_index is not None else f"lord {p.lord.value}"
+            parts.append(f"- {gvp.graha.value}: {result}")
+        parts.append("")
+    return "\n".join(parts)
+
+
 def _birth_block(birth: BirthInput | None) -> str:
     if birth is None:
         return "(original civil birth data not supplied to this prompt export)"
@@ -355,7 +490,26 @@ def build_prompt(
         "",
         _dasa_block(chart, birth),
         "",
-        "## 10. What this engine does NOT compute (do not fill these in)",
+        NOW_COMPUTED_NOTE,
+        "",
+        "## 10. Dignity (ucca / mūlatrikoṇa / svakṣetra / nīca)",
+        "",
+        _dignity_block(chart),
+        "",
+        "## 11. Graha-dṛṣṭi (planetary aspect, BJ 2.13 / BPHS 26.03-04)",
+        "",
+        _graha_drsti_block(chart),
+        "",
+        "## 12. Rāśi-dṛṣṭi (sign aspect, BPHS ch. 8 only -- Jaimini-affiliated, "
+        "do not blend with #11)",
+        "",
+        _rasi_drsti_block(chart),
+        "",
+        f"## 13. Vargas requested: {', '.join('D' + str(vc.divisor) for vc in chart.vargas)}",
+        "",
+        _vargas_block(chart),
+        "",
+        "## 14. What this engine does NOT compute (do not fill these in)",
         "",
         NOT_COMPUTED,
         "",

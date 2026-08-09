@@ -20,6 +20,20 @@ Sanskrit technical terms are kept in IAST, per the wiki's naming convention
 import dataclasses
 import datetime
 import enum
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    # Forward-reference-only imports: `dignity.py`, `drsti.py` and
+    # `sodasavarga.py` all import `Graha` from *this* module, so an
+    # unconditional top-level import here would be circular. `Chart.config`
+    # solves the identical problem below (config.py <-> types.py) by typing
+    # the field as `"object"`; the fields added here instead use quoted
+    # forward references to the real types, resolved only for static
+    # type-checkers, never evaluated at runtime (dataclasses do not evaluate
+    # string annotations).
+    from .dignity import DignityState
+    from .drsti import GrahaDrstiAspect
+    from .sodasavarga import VargaPlacement
 
 __all__ = [
     "Graha",
@@ -32,6 +46,10 @@ __all__ = [
     "GrahaPlacement",
     "DasaPeriod",
     "VimsottariDasa",
+    "GrahaDrstiCast",
+    "RasiDrstiCast",
+    "GrahaVargaPlacement",
+    "VargaChart",
     "Chart",
 ]
 
@@ -224,6 +242,83 @@ class VimsottariDasa:
 
 
 @dataclasses.dataclass(frozen=True)
+class GrahaDrstiCast:
+    """One graha's outgoing *graha-dṛṣṭi* (planet-based aspect, BJ 2.13 /
+    BPHS 26.03-04), cast from wherever `graha` actually sits in this chart.
+
+    `chart.py` composes this by pairing each graha's own rāśi with
+    `drsti.graha_drsti` -- the rule itself lives entirely in `drsti.py`; this
+    type only carries the graha identity `GrahaDrstiAspect` itself does not
+    (it never names *which* graha cast it, by design -- see that
+    dataclass's docstring).
+
+    `aspects` is `()` for Rāhu/Ketu -- `drsti.graha_drsti` returns no
+    aspects for the nodes because neither BJ 2.13 nor BPHS 26.03-04 names
+    them in a dṛṣṭi verse; this is carried through unchanged, not papered
+    over with an inferred rule.
+    """
+
+    graha: Graha
+    source_rasi_index: int
+    """0=Meṣa..11=Mīna, the rāśi `graha` occupies in this chart."""
+    aspects: "tuple[GrahaDrstiAspect, ...]"
+
+
+@dataclasses.dataclass(frozen=True)
+class RasiDrstiCast:
+    """One rāśi's outgoing *rāśi-dṛṣṭi* (sign-based aspect, BPHS ch. 8 only)
+    targets, per `drsti.rasi_drsti_targets`. **Structurally separate from**
+    `GrahaDrstiCast` above -- rāśi-dṛṣṭi is a property of sign modality
+    alone and never takes a graha argument (see `drsti.py`'s module
+    docstring on why the two systems must not be merged into one
+    aspected/not-aspected verdict, and `_domain.md`'s Parāśarī/Jaimini
+    caution -- rāśi-dṛṣṭi carries a Jaimini affinity, graha-dṛṣṭi does not).
+
+    Mutual by construction (BPHS 8.02b): if rāśi B is in rāśi A's `targets`,
+    rāśi A is also in rāśi B's `targets` (`drsti.rasi_drsti_mutual` asserts
+    this on every call).
+    """
+
+    rasi_index: int
+    """0=Meṣa..11=Mīna."""
+    targets: "frozenset[int]"
+    """Rāśi indices this rāśi sees (and is seen by)."""
+
+
+@dataclasses.dataclass(frozen=True)
+class GrahaVargaPlacement:
+    """One graha's placement in one divisional chart (varga), pairing the
+    graha identity with `sodasavarga.varga_of`'s result. See `VargaChart`
+    and `sodasavarga.VargaPlacement`'s own docstring for the D2/D30
+    lord-not-sign distinction this carries through untouched."""
+
+    graha: Graha
+    placement: "VargaPlacement"
+
+
+@dataclasses.dataclass(frozen=True)
+class VargaChart:
+    """One divisional chart (varga) worth of placements -- lagna plus all
+    nine grahas -- at one BPHS 6.03-04 divisor, computed by `chart.py`
+    composing `sodasavarga.varga_of` over every relevant longitude. Which
+    divisors are present on a given `Chart` is set by
+    `ChartConfig.vargas` (validated against
+    `sodasavarga.IMPLEMENTED_VARGAS`/`UNATTESTED_VARGAS` in
+    `ChartConfig.validate()` -- D3/D27/D60 can never reach here).
+
+    For D2 (horā) and D30 (triṃśāṃśa), every placement here (lagna and each
+    graha) has `sign_index`/`sign_name` `None` and `lord` set instead -- see
+    `sodasavarga`'s module docstring. This type does not normalise that
+    away; a caller must handle both shapes.
+    """
+
+    divisor: int
+    lagna: "VargaPlacement"
+    grahas: "tuple[GrahaVargaPlacement, ...]"
+    """The nine grahas, in `GRAHA_ORDER`."""
+
+
+@dataclasses.dataclass(frozen=True)
 class Chart:
     """A fully cast *rāśi cakra* (D1 birth chart).
 
@@ -247,6 +342,40 @@ class Chart:
     dasa: VimsottariDasa
     """Step ⑧'s daśā reading, under `config.dasa_system` (currently always
     Vimśottarī -- see `config.py`'s `dasa_system` field)."""
+    dignity: "tuple[DignityState, ...]" = ()
+    """Each graha's strongest-applicable dignity grade (*ucca*/mūlatrikoṇa/
+    svakṣetra/*nīca*/neutral), one per graha in `GRAHA_ORDER`, computed by
+    `dignity.dignity_state` under `config.mulatrikona_source`. See
+    `dignity.py`'s module docstring -- Rāhu/Ketu never reach `SVAKSETRA`
+    here even though BPHS records an own-house sign for them (see
+    `dignity.node_own_signs`), because that fact is separately and more
+    weakly sourced than the classical seven's BJ 1.06 lordship."""
+    graha_drsti: "tuple[GrahaDrstiCast, ...]" = ()
+    """*Graha-dṛṣṭi* (planet-based aspect, BJ 2.13 / BPHS 26.03-04), one
+    `GrahaDrstiCast` per graha in `GRAHA_ORDER`, cast from wherever that
+    graha sits in this chart. Kept structurally separate from `rasi_drsti`
+    below -- see `drsti.py`'s module docstring for why the two systems must
+    never be merged into one aspected/not-aspected verdict."""
+    rasi_drsti: "tuple[RasiDrstiCast, ...]" = ()
+    """*Rāśi-dṛṣṭi* (sign-based aspect, BPHS ch. 8 only -- a Jaimini-affiliated
+    doctrine absent from BJ), one `RasiDrstiCast` per rāśi, indices 0-11
+    (Meṣa..Mīna). Property of sign modality alone; never keyed by graha. See
+    `graha_drsti` above and `drsti.py`'s module docstring."""
+    vargas: "tuple[VargaChart, ...]" = ()
+    """Divisional-chart (*ṣoḍaśavarga*) placements, one `VargaChart` per
+    divisor named in `config.vargas`, in that order. Empty if `config.vargas`
+    is empty. See `VargaChart`'s docstring for the D2/D30 lord-not-sign
+    shape it may contain."""
+
+    # The four fields above default to empty for the same reason
+    # `LunarBirth.lunar_year` is optional in the sibling engine: they are
+    # *derived views* that `chart.cast` always populates, but a `Chart` built
+    # directly -- as the renderer's tests do, deliberately, to stay on the
+    # far side of the ephemeris boundary -- has no ephemeris to derive them
+    # from. Empty therefore means "not derived", never "derived and found
+    # nothing": `cast` fills all four unconditionally, and `config.vargas`
+    # is what makes `vargas` legitimately empty. Do not read emptiness here
+    # as an astrological statement.
 
     def graha(self, name: Graha) -> GrahaPlacement:
         """The named graha's placement."""
@@ -257,3 +386,21 @@ class Chart:
         """Candra's placement -- convenience accessor; the Moon's nakṣatra and
         pāda anchor the Vimśottarī daśā (step ⑧, a later phase)."""
         return self.graha(Graha.CANDRA)
+
+    def dignity_of(self, name: Graha) -> "DignityState":
+        """The named graha's `DignityState`."""
+        return next(d for d in self.dignity if d.graha is name)
+
+    def graha_drsti_of(self, name: Graha) -> GrahaDrstiCast:
+        """The named graha's outgoing `GrahaDrstiCast`."""
+        return next(c for c in self.graha_drsti if c.graha is name)
+
+    def rasi_drsti_of(self, rasi_index: int) -> RasiDrstiCast:
+        """The named rāśi's outgoing `RasiDrstiCast`."""
+        return next(c for c in self.rasi_drsti if c.rasi_index == rasi_index)
+
+    def varga(self, divisor: int) -> VargaChart:
+        """The `VargaChart` for `divisor` (e.g. `9` for D9/navāṃśa). Raises
+        `StopIteration` if `divisor` was not in `config.vargas` when this
+        chart was cast."""
+        return next(v for v in self.vargas if v.divisor == divisor)

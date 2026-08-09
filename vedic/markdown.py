@@ -31,7 +31,9 @@ import zoneinfo
 
 from . import __version__
 from .dasa import jd_to_datetime
+from .drsti import RASI_DRSTI_SCHOOL_AFFINITY
 from .rasi import RASI_LORDS, RASI_NAMES, RASI_QUALITY, RASI_TRIKONA
+from .sodasavarga import VARGA_CONFIDENCE, VARGA_NAMES
 from .types import GRAHA_ORDER, BirthInput, Chart
 
 __all__ = ["to_markdown"]
@@ -71,6 +73,20 @@ _RASI_QUALITY_LABEL = {
     "cara": "cara",
     "sthira": "sthira",
     "dvisvabhava": "dvisvabhāva",
+}
+# DignityGrade's ASCII values (dignity.py rule 6: stable identifiers, not
+# display strings) mapped to IAST for display -- same convention as
+# _RASI_QUALITY_LABEL above.
+_DIGNITY_GRADE_LABEL = {
+    "ucca": "ucca (exalted)",
+    "mulatrikona": "mūlatrikoṇa",
+    "svaksetra": "svakṣetra (own sign)",
+    "nica": "nīca (debilitated)",
+    "neutral": "neutral",
+}
+_MULATRIKONA_SOURCE_LABEL = {
+    "bphs_arc": "BPHS 3.51-54 degree-arc",
+    "bj_sign": "BJ 1.14 whole-sign",
 }
 
 
@@ -171,7 +187,12 @@ def _config_section(chart: Chart) -> str:
         "Three of the fields below are decisions the classical texts do not make "
         "(ayanāṃśa, house division, and -- for the diagram, not this report -- layout); "
         "two more (daśā system, daśā year length) are later additions the sources leave "
-        "equally open. Changing any of them changes the chart.\n\n"
+        "equally open. Two further fields expose a specific rule scope rather than a "
+        "silent choice: `mulatrikona_source` names a real BJ 1.14 / BPHS 3.51-54 "
+        "divergence (see the Dignity section below), and `vargas` is which divisional "
+        "charts are computed (see Divisional charts below; D3/D27/D60 can never appear "
+        "there -- they are refused, not merely unimplemented). Changing any of these "
+        "fields changes the chart.\n\n"
         "| Setting | Value |\n|---|---|\n" + "\n".join(rows)
     )
 
@@ -259,6 +280,153 @@ def _rasi_reference_table(chart: Chart) -> str:
     )
 
 
+def _dignity_section(chart: Chart) -> str:
+    """Dignity (ucca/mūlatrikoṇa/svakṣetra/nīca), per `dignity.py`, under
+    `config.mulatrikona_source` -- see that field's docstring for the BJ
+    1.14 / BPHS 3.51-54 divergence this setting decides."""
+    config = chart.config
+    source_label = _MULATRIKONA_SOURCE_LABEL.get(
+        config.mulatrikona_source, config.mulatrikona_source
+    )
+    placements = {d.graha: d for d in chart.dignity}
+    rows = [
+        "| Graha | Grade | Rāśi | Deg in sign | Deepest point | Mūlatrikoṇa basis |",
+        "|---|---|---|---|---|---|",
+    ]
+    for name in GRAHA_ORDER:
+        d = placements[name]
+        grade_label = _DIGNITY_GRADE_LABEL.get(d.grade.value, d.grade.value)
+        deepest = "yes" if d.is_deepest else "--"
+        basis = d.mulatrikona_basis or "--"
+        rows.append(
+            f"| {name.value} | {grade_label} | {RASI_NAMES[d.rasi_index]} | "
+            f"{_dms(d.degrees_in_sign)} | {deepest} | {basis} |"
+        )
+    return (
+        "## Dignity (ucca / mūlatrikoṇa / svakṣetra / nīca)\n\n"
+        f"Mūlatrikoṇa source in force: **{source_label}** (`{config.mulatrikona_source}`) -- "
+        "BJ 1.14 names the mūlatrikoṇa sign only; BPHS 3.51-54 alone additionally gives the "
+        "degree-arc within it, a genuine BJ/BPHS divergence, not an elaboration (see "
+        "`dignity.py`'s module docstring). Exaltation degrees are unusually well-attested -- "
+        "triple-sourced across BJ 1.13's word-numerals, Iyer's 1885 translation, and BPHS "
+        "3.49-50's own word-numerals -- except **Guru (Jupiter)**, whose BPHS word (*akṣāḥ*) "
+        "could not be confirmed (`bphs_confidence: unconfirmed`; the 5° figure used here rests "
+        "on BJ 1.13 + Iyer 1885 only), and **Maṅgala (Mars)**/**Śukra (Venus)**, whose "
+        "word-numeral readings are `medium`-confidence on both texts. Rāhu/Ketu never reach "
+        "`svakṣetra` here even though BPHS 46.36 records an own-house sign for them, because "
+        "that fact is separately and more weakly sourced than the classical seven's BJ 1.06 "
+        "lordship (see `dignity.node_own_signs`).\n\n" + "\n".join(rows)
+    )
+
+
+def _graha_drsti_section(chart: Chart) -> str:
+    """Graha-dṛṣṭi (planet-based aspect), BJ 2.13 / BPHS 26.03-04."""
+    casts = {c.graha: c for c in chart.graha_drsti}
+    rows = ["| Graha | Own rāśi | Aspects cast (target rāśi @ strength) |", "|---|---|---|"]
+    for name in GRAHA_ORDER:
+        cast = casts[name]
+        if cast.aspects:
+            detail = ", ".join(
+                f"{RASI_NAMES[a.target_rasi]} @ {a.strength.value:.2f}" for a in cast.aspects
+            )
+        else:
+            detail = "--"
+        rows.append(f"| {name.value} | {RASI_NAMES[cast.source_rasi_index]} | {detail} |")
+    return (
+        "## Graha-dṛṣṭi (planetary aspect, BJ 2.13 / BPHS 26.03-04)\n\n"
+        "Distance-graded aspect cast forward from each graha's own rāśi (1st = own sign): "
+        "3rd & 10th = quarter, 5th & 9th = half, 4th & 8th = three-quarter, 7th = full for "
+        "every graha, with Śani, Guru and Maṅgala each upgraded to a full aspect at one "
+        "specific non-7th group. BPHS 26.03-04 gives a near-identical rule and credits it to "
+        "*pūrvācāryaiḥ* (\"earlier teachers\") -- a rare point of agreement between the two "
+        "texts. `confidence: high`. **Asymmetric**: a graha in one sign does not necessarily "
+        "receive back the aspect it casts (see `drsti.py`'s Meṣa/Makara example). BPHS's own "
+        "degree-precise *ati-sphuṭā* refinement (26.05b-26.12) is **deliberately not "
+        "implemented** (graded `confidence: low` -- a dense, multi-case numeric formula the "
+        "wiki declined to reconstruct rather than risk a wrong digit). **Rāhu/Ketu cast no "
+        "aspects at all here** -- neither text names them in any dṛṣṭi verse, and this engine "
+        "does not extend the classical seven's rule to them by inference.\n\n" + "\n".join(rows)
+    )
+
+
+def _rasi_drsti_section(chart: Chart) -> str:
+    """Rāśi-dṛṣṭi (sign-based aspect), BPHS ch. 8 only -- structurally kept
+    apart from graha-dṛṣṭi above; see this function's own callout."""
+    casts = {c.rasi_index: c for c in chart.rasi_drsti}
+    rows = ["| Rāśi | Quality | Sees |", "|---|---|---|"]
+    for i in range(12):
+        cast = casts[i]
+        quality_label = _RASI_QUALITY_LABEL.get(RASI_QUALITY[i], RASI_QUALITY[i])
+        targets = ", ".join(RASI_NAMES[t] for t in sorted(cast.targets))
+        rows.append(f"| {RASI_NAMES[i]} | {quality_label} | {targets} |")
+    return (
+        "## Rāśi-dṛṣṭi (sign aspect, BPHS ch. 8 only)\n\n"
+        f"**{RASI_DRSTI_SCHOOL_AFFINITY}.** This system has **no Bṛhajjātaka counterpart** (0 "
+        "occurrences of any rāśi-dṛṣṭi vocabulary in BJ) and is kept **structurally separate** "
+        "from graha-dṛṣṭi above -- per `_domain.md`, Parāśarī and Jaimini technique must never "
+        "be blended, and this system's own functions never take a graha argument at all, so "
+        "there is no planet-specific variant to confuse it with. Mutual by construction (BPHS "
+        "8.02b): *cara* signs see every *sthira* sign except the one immediately following "
+        "them, and vice versa; *dvisvabhāva* signs see the other three *dvisvabhāva* signs "
+        "with no exclusion. `confidence: medium` -- this is the wiki's own reconstruction from "
+        "the general principle plus BPHS's ch. 8 *dṛṣṭi-cakra* diagram, not a verse-by-verse "
+        "enumeration, and it asks that this be checked against a commentary before being "
+        "relied on for anything load-bearing. **The two dṛṣṭi systems can disagree outright** "
+        "(see `drsti.py`'s module docstring for a worked example) -- do not merge them into a "
+        "single aspected/not-aspected verdict.\n\n" + "\n".join(rows)
+    )
+
+
+def _vargas_section(chart: Chart) -> str:
+    """Divisional charts (*ṣoḍaśavarga*) requested by `config.vargas`."""
+    if not chart.vargas:
+        return (
+            "## Divisional charts (ṣoḍaśavarga)\n\n"
+            "No vargas requested -- `config.vargas` is empty."
+        )
+    parts = [
+        "## Divisional charts (ṣoḍaśavarga)",
+        "",
+        "Only the divisors listed under `vargas` in Chart configuration below are computed. "
+        "**D3, D27 and D60 are refused by this engine, not merely unimplemented** -- BPHS's "
+        "own verses leave a genuine, named gap for each (see the LLM prompt export's "
+        "provenance ledger for the specific unparsed word in each case).",
+        "",
+    ]
+    for vc in chart.vargas:
+        name = VARGA_NAMES.get(vc.divisor, f"D{vc.divisor}")
+        confidence = VARGA_CONFIDENCE.get(vc.divisor, "")
+        parts.append(f"### D{vc.divisor} -- {name}")
+        parts.append("")
+        parts.append(f"Confidence: {confidence}")
+        parts.append("")
+        if vc.lagna.sign_index is not None:
+            parts.append(f"Lagna: **{vc.lagna.sign_name}**")
+        else:
+            parts.append(
+                f"Lagna: lord **{vc.lagna.lord.value}** -- BPHS names a graha lord for this "
+                "division, not a rāśi; see the note below."
+            )
+        parts.append("")
+        rows = ["| Graha | Result |", "|---|---|"]
+        for gvp in vc.grahas:
+            p = gvp.placement
+            result = p.sign_name if p.sign_index is not None else f"lord {p.lord.value}"
+            rows.append(f"| {gvp.graha.value} | {result} |")
+        parts.append("\n".join(rows))
+        if vc.divisor in (2, 30):
+            parts.append("")
+            parts.append(
+                f"> BPHS names a *graha* lord for each division of D{vc.divisor}, not a rāśi -- "
+                "`sign_index`/`sign_name` are `None` throughout this varga by design "
+                "(`sodasavarga.py`'s module docstring). This engine does not invent a "
+                "lord-to-sign mapping: for D30 in particular, each of the five lords owns "
+                "**two** signs, so any such mapping would be modern convention, not text."
+            )
+        parts.append("")
+    return "\n".join(parts)
+
+
 def _antardasa_table(mahadasa, tz_name: str | None) -> str:
     rows = ["| Antardaśā lord | Start | End | Years |", "|---|---|---|---|"]
     for antar in mahadasa.antardasas:
@@ -342,6 +510,14 @@ def to_markdown(
         "",
         _rasi_reference_table(chart),
         "",
+        _dignity_section(chart),
+        "",
+        _graha_drsti_section(chart),
+        "",
+        _rasi_drsti_section(chart),
+        "",
+        _vargas_section(chart),
+        "",
         _dasa_section(chart, birth),
         "",
         _config_section(chart),
@@ -350,9 +526,11 @@ def to_markdown(
         "",
         f"<sub>Generated by vedic-chart-generator v{__version__}. Astronomy from Swiss "
         "Ephemeris; jyotiṣa rules cited by verse (BJ = Bṛhajjātaka, BPHS = Bṛhat Parāśara "
-        "Horā Śāstra) against the project wiki. Divisional charts (*ṣoḍaśavarga*), "
-        "*dṛṣṭi* (aspects), planetary dignity, *yoga*, *aṣṭakavarga* and *āyurdāya* "
-        "(longevity) are not computed -- see the LLM prompt export for the full list.</sub>",
+        "Horā Śāstra) against the project wiki. Dignity, dṛṣṭi (both graha- and rāśi-dṛṣṭi) "
+        "and the vargas listed under `vargas` above are computed -- see their sections "
+        "above and the LLM prompt export's provenance ledger for grading and caveats. "
+        "*Yoga*, *aṣṭakavarga* and *āyurdāya* (longevity) are still not computed at all -- "
+        "see the LLM prompt export for the full list.</sub>",
         "",
     ]
     return "\n".join(parts)

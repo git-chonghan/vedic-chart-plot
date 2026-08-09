@@ -21,6 +21,8 @@ CLAUDE.md. The string values below are translated into `SE_SIDM_*` /
 
 import dataclasses
 
+from .sodasavarga import IMPLEMENTED_VARGAS, UNATTESTED_VARGAS
+
 __all__ = ["ChartConfig", "DEFAULT_CONFIG"]
 
 
@@ -140,6 +142,56 @@ class ChartConfig:
     something this phase can settle by reading further.
     """
 
+    mulatrikona_source: str = "bphs_arc"
+    """Which text's mūlatrikoṇa reading decides the *mūlatrikoṇa* dignity
+    grade for the classical seven grahas -- a genuine, citable BJ/BPHS
+    divergence this field exposes rather than resolving silently in one
+    direction (see `dignity.py`'s module docstring, and
+    `dignity.dignity_state`'s own `mulatrikona_source` parameter, which this
+    value is passed straight through to).
+
+    BJ 1.14 names the mūlatrikoṇa sign for each of the seven classical
+    grahas and gives no accompanying degree anywhere in BJ ch. 1; BPHS
+    3.51-54 alone gives a degree-arc *within* that sign -- [[dignity]] is
+    explicit this is "a genuine BJ/BPHS difference, not a mere elaboration."
+    Per CLAUDE.md's rule of thumb, a divergence documented in the sources
+    belongs here as a flag, never hard-coded to one side.
+
+    "bphs_arc" -- **default.** BPHS 3.51-54's degree-arc -- the only source
+        with degrees. For the five grahas whose mūlatrikoṇa sign is also
+        (one of) their own sign(s) (Sun, Mars, Jupiter, Venus, Saturn), this
+        reading distinguishes mūlatrikoṇa from svakṣetra *within* the sign.
+    "bj_sign"  -- BJ 1.14's coarser whole-sign reading. For those same five
+        grahas, the *entire* sign reads as mūlatrikoṇa and svakṣetra is
+        never reached there -- BJ draws no finer line within the sign,
+        unlike BPHS.
+
+    Ignored for Rāhu/Ketu, who have exactly one mūlatrikoṇa source (BPHS
+    46.35, sign only -- see `dignity.NODE_DIGNITY`).
+    """
+
+    vargas: tuple[int, ...] = (1, 9)
+    """Which divisional charts (*ṣoḍaśavarga*) `chart.py` computes, named by
+    divisor (e.g. `9` for navāṃśa/D9). **Default: D1 (the rāśi chart itself)
+    and D9** -- D9 is the one divisional chart used essentially universally
+    alongside D1 (see `sodasavarga.py`'s module docstring), so this default
+    is modest but not merely D1-only.
+
+    Every entry must be one of `sodasavarga.IMPLEMENTED_VARGAS` -- D1, D2,
+    D4, D7, D9, D10, D12, D16, D20, D24, D30, D40, D45, thirteen of the
+    sixteen vargas BPHS 6.03-04 names. **D3, D27 and D60 are refused, not
+    merely unimplemented**: BPHS's own verses leave a genuine, named gap for
+    each one (`sodasavarga.UNATTESTED_VARGAS` records the specific unparsed
+    word), and `validate()` below rejects them with that reason rather than
+    silently dropping them from the list.
+
+    D2 (horā) and D30 (triṃśāṃśa) report a graha *lord* per division, not a
+    rāśi -- BPHS names a planet, not a sign, for those two. This engine does
+    not invent a lord-to-sign mapping (for D30 in particular, each of the
+    five lords owns *two* signs, so any such mapping is modern convention,
+    not text); see `sodasavarga.VargaPlacement`'s docstring.
+    """
+
     ephemeris_mode: str = "swieph"
     """Which Swiss Ephemeris calculation engine computes graha positions.
 
@@ -166,6 +218,7 @@ class ChartConfig:
             "house_system": {"W", "N", "S", "P", "O", "B"},
             "dasa_system": {"vimsottari"},
             "dasa_year_length": {"sidereal_mean", "civil_360", "tropical_365_25"},
+            "mulatrikona_source": {"bphs_arc", "bj_sign"},
             "ephemeris_mode": {"swieph", "moseph"},
         }
         for field, options in allowed.items():
@@ -174,6 +227,25 @@ class ChartConfig:
                 raise ValueError(
                     f"ChartConfig.{field}={value!r} is not one of {sorted(options)}"
                 )
+
+        # `vargas` is not a fixed-choice field -- each entry is checked
+        # against sodasavarga's own implemented/unattested split so D3/D27/D60
+        # fail loudly with the specific textual reason, rather than a bare
+        # "not one of" list.
+        for divisor in self.vargas:
+            if divisor in UNATTESTED_VARGAS:
+                raise ValueError(
+                    f"ChartConfig.vargas includes D{divisor}, which this engine refuses to "
+                    "compute (a genuine gap in the source recension, not merely "
+                    f"unimplemented): {UNATTESTED_VARGAS[divisor]}"
+                )
+            if divisor not in IMPLEMENTED_VARGAS:
+                raise ValueError(
+                    f"ChartConfig.vargas includes D{divisor}, which is not one of the "
+                    f"sixteen classical vargas BPHS 6.03-04 names -- implemented divisors "
+                    f"are {sorted(IMPLEMENTED_VARGAS)}"
+                )
+
         return self
 
 

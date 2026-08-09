@@ -6,9 +6,18 @@ nothing else: it sequences `timeutil`, `ephemeris`, `rasi`, `bhava`,
 writing a rule here, it belongs in a sibling module instead (per CLAUDE.md).
 """
 
-from . import bhava, dasa, ephemeris, naksatra, rasi, timeutil
+from . import bhava, dasa, dignity, drsti, ephemeris, naksatra, rasi, sodasavarga, timeutil
 from .config import ChartConfig, DEFAULT_CONFIG
-from .types import BirthInput, Chart, Graha, GrahaPlacement
+from .types import (
+    BirthInput,
+    Chart,
+    Graha,
+    GrahaDrstiCast,
+    GrahaPlacement,
+    GrahaVargaPlacement,
+    RasiDrstiCast,
+    VargaChart,
+)
 
 __all__ = ["cast"]
 
@@ -52,6 +61,56 @@ def cast(
     moon_longitude = next(gl.longitude for gl in astro.grahas if gl.graha is Graha.CANDRA)
     vimsottari = dasa.compute(moon_longitude, moment.jd_ut, config)
 
+    # Dignity (ucca/nica/mulatrikona/svaksetra) -- config.mulatrikona_source
+    # selects the BJ 1.14 vs BPHS 3.51-54 mulatrikona reading; see dignity.py
+    # and ChartConfig.mulatrikona_source's docstring for the divergence this
+    # exposes rather than resolves silently.
+    dignities = tuple(
+        dignity.dignity_state(
+            gp.longitude, gp.graha, mulatrikona_source=config.mulatrikona_source
+        )
+        for gp in grahas
+    )
+
+    # Graha-drsti (BJ 2.13 / BPHS 26.03-04) -- cast from each graha's own
+    # rasi. () for Rahu/Ketu (drsti.py invents no rule the sources do not
+    # state); carried through unchanged, not papered over here.
+    graha_drsti = tuple(
+        GrahaDrstiCast(
+            graha=gp.graha,
+            source_rasi_index=gp.rasi.index,
+            aspects=drsti.graha_drsti(gp.graha, gp.rasi.index),
+        )
+        for gp in grahas
+    )
+
+    # Rasi-drsti (BPHS ch. 8 only) -- a property of sign modality alone, kept
+    # structurally separate from graha-drsti above (drsti.py's module
+    # docstring; _domain.md's Parasari/Jaimini caution). Computed for all
+    # twelve rasis regardless of occupancy.
+    rasi_drsti = tuple(
+        RasiDrstiCast(rasi_index=i, targets=drsti.rasi_drsti_targets(i)) for i in range(12)
+    )
+
+    # Vargas (divisional charts) -- only the divisors config.vargas requests
+    # (already validated against sodasavarga.IMPLEMENTED_VARGAS/
+    # UNATTESTED_VARGAS by ChartConfig.validate() above; D3/D27/D60 can never
+    # reach here). D2/D30 placements carry a lord, not a sign -- see
+    # sodasavarga.py's module docstring; not normalised here.
+    varga_charts = tuple(
+        VargaChart(
+            divisor=divisor,
+            lagna=sodasavarga.varga_of(astro.lagna_longitude, divisor),
+            grahas=tuple(
+                GrahaVargaPlacement(
+                    graha=gp.graha, placement=sodasavarga.varga_of(gp.longitude, divisor)
+                )
+                for gp in grahas
+            ),
+        )
+        for divisor in config.vargas
+    )
+
     return Chart(
         moment=moment,
         config=config,
@@ -61,4 +120,8 @@ def cast(
         lagna=lagna_rasi,
         grahas=grahas,
         dasa=vimsottari,
+        dignity=dignities,
+        graha_drsti=graha_drsti,
+        rasi_drsti=rasi_drsti,
+        vargas=varga_charts,
     )
