@@ -103,6 +103,22 @@ python -m vedic 1990-05-17 06:45 --tz Asia/Kolkata --latitude 28.6139 --longitud
     --format prompt
 ```
 
+Scoped to one topic, which sharpens the answer considerably:
+
+```bash
+python -m vedic 1990-05-17 06:45 --tz Asia/Kolkata --latitude 28.6139 --longitude 77.2090 \
+    --format prompt --focus career --focus timing
+```
+
+Both text formats carry a **birth-time fragility** block. The engine recasts the
+chart at ±15 and ±30 minutes and reports what actually moved, and it measures —
+from the rate of motion at that moment, not by sampling — how wrong the clock
+would have to be for the lagna's rāśi to turn over (about two hours, and it takes
+every bhāva with it) and for the navāṃśa lagna to change (minutes). It also
+reports how far the Vimśottarī daśā dates drift, which is the finding most charts
+share: half an hour of clock error moves every period boundary by months, even
+when no placement changes at all. Pass `--no-fragility` to skip the extra casts.
+
 As a standalone South Indian SVG diagram, written to a file:
 
 ```bash

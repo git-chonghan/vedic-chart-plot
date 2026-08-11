@@ -165,3 +165,27 @@ def test_svg_format_degrades_gracefully_or_succeeds(capsys):
     assert rc == 0
     out = capsys.readouterr().out
     assert "<svg" in out
+
+
+def test_markdown_and_prompt_carry_the_fragility_check_by_default(capsys):
+    main(_SYNTHETIC_ARGS)
+    assert "Birth-time fragility" in capsys.readouterr().out
+    main(_SYNTHETIC_ARGS + ["--format", "prompt"])
+    assert "Birth-time fragility" in capsys.readouterr().out
+
+
+def test_no_fragility_skips_the_extra_casts(capsys):
+    main(_SYNTHETIC_ARGS + ["--no-fragility"])
+    assert "Birth-time fragility" not in capsys.readouterr().out
+
+
+def test_focus_narrows_the_prompt(capsys):
+    main(_SYNTHETIC_ARGS + ["--format", "prompt", "--focus", "career"])
+    out = capsys.readouterr().out
+    assert "**career**" in out
+    assert "**wealth**" not in out
+
+
+def test_unknown_focus_is_rejected_by_argparse():
+    with pytest.raises(SystemExit):
+        main(_SYNTHETIC_ARGS + ["--format", "prompt", "--focus", "astrocartography"])

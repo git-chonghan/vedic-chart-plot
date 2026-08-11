@@ -97,11 +97,37 @@ convention, so a naive implementation inverts every judgement.
 - `vedic/render.py` — `Chart` → standalone SVG.
 - `vedic/markdown.py` — `Chart` → Markdown report. Always emits the `ChartConfig` section; a
   chart is not reproducible without knowing which settings were in force.
+- `vedic/fragility.py` — birth-time fragility. Recasts at ±15/±30 minutes and diffs the
+  result, and separately *measures* three intervals from the rate of motion at the birth
+  moment: how wrong the clock must be for the lagna's rāśi to turn over (~2 h), for the
+  navāṃśa lagna to change (~minutes), and for the Moon's pāda to change. Needs the civil
+  `BirthInput` and the `ephe_path`, neither of which a cast `Chart` carries, so callers
+  compute it and pass the result into `markdown.to_markdown` / `prompt.build_prompt`.
+
+  Three decisions in it are load-bearing:
+  - **Varga lagnas are not diffed.** A navāṃśa division is under four minutes wide, so D9
+    changes at every offset on every chart; listing it would make the verdict read
+    "material" universally and train the reader to ignore the block. The measured interval
+    says the same thing without crying wolf.
+  - **Daśā drift is a magnitude, not a flag.** The Vimśottarī balance is a fraction of the
+    Moon's position inside its nakṣatra, so ±30 minutes moves every period boundary by
+    months — on charts whose placements do not move at all. Reported in days/months.
+  - **Daśā boundaries are compared position by position, guarded on the lord matching.**
+    The listing spans a full 120-year cycle, so the starting lord appears at both ends and
+    a lord-keyed comparison silently pairs the first occurrence with the last — reporting a
+    century-long "shift" for a chart whose dates moved by an afternoon.
 - `vedic/prompt.py` — builds one copyable LLM prompt. Rests on the project's core split: the
   engine supplies verified mechanical facts, the model does the interpreting. The prompt must
   always carry the active ayanāṃśa, the node mode, the house system, the provenance grade of
   each rule, and the list of what we deliberately do not compute — a model handed a chart
-  will otherwise fill gaps confidently.
+  will otherwise fill gaps confidently. It also carries three requirements that are not
+  jyotiṣa but are what makes a reading checkable, worded as requirements because a model
+  reads a suggestion as optional: cite the placement (and verse) behind every claim, prefix
+  anything else `Inference:`; give the strongest counter-indication on the same chart or
+  write "no counter-indication found"; and close with checkable statements about *elapsed*
+  daśā windows, so the reading can be graded against the life actually lived. `focus`
+  narrows the reading to named `FOCUS_AREAS` keys — whole-life readings are where a model
+  waffles most.
 
 ## Rules that are not negotiable
 

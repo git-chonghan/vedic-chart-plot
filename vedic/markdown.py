@@ -30,6 +30,7 @@ import datetime
 import zoneinfo
 
 from . import __version__
+from . import fragility as _fragility
 from .dasa import jd_to_datetime
 from .drsti import RASI_DRSTI_SCHOOL_AFFINITY
 from .rasi import RASI_LORDS, RASI_NAMES, RASI_QUALITY, RASI_TRIKONA
@@ -486,12 +487,17 @@ def to_markdown(
     chart: Chart,
     birth: BirthInput | None = None,
     title: str = "Vedic Birth Chart (Rāśi Cakra)",
+    fragility=None,
 ) -> str:
     """Render `chart` as a Markdown report.
 
     `birth`, if given, is the original `BirthInput` used to cast `chart` --
     `Chart` itself does not retain it (see module docstring) -- and lets the
     report show the birth data as given alongside the resolved UT/Julian Day.
+
+    `fragility`, if given, is a `fragility.Fragility`. It is computed by the
+    caller rather than here because it needs the civil `BirthInput` and the
+    ephemeris path, neither of which a cast `Chart` carries.
     """
     parts = [
         f"# {title}",
@@ -500,6 +506,7 @@ def to_markdown(
         "",
         _birth_section(chart, birth),
         "",
+        *([_fragility.to_markdown(fragility), ""] if fragility is not None else []),
         _lagna_section(chart),
         "",
         "## Grahas",

@@ -96,6 +96,18 @@ summary { cursor: pointer; font-size: .78rem; color: var(--ink-2); padding: 4px 
 #status { margin-top: 9px; font-size: .8rem; color: var(--ink-3); min-height: 1.3em; }
 #status.error, #status.stale { color: var(--warn); }
 #status.ok { color: var(--ok); }
+/* Birth-time fragility: a verdict about the input, so it sits above the tabs --
+   it qualifies the diagram, the report and the prompt alike. */
+#fragility {
+  margin: 0 0 10px; padding: 8px 11px; font-size: .8rem; line-height: 1.55;
+  border-left: 3px solid var(--ok); border-radius: 4px;
+  background: color-mix(in srgb, var(--ok) 8%, transparent);
+  color: var(--ink-2);
+}
+#fragility.is-fragile {
+  border-left-color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 10%, transparent);
+}
 .bar { height: 3px; background: var(--line-soft); border-radius: 2px; overflow: hidden; margin-top: 8px; }
 .bar > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .35s ease; }
 .bar[hidden] { display: none; }
@@ -362,6 +374,8 @@ footer { margin-top: 26px; font-size: .72rem; color: var(--ink-3); text-align: c
           </div>
         </div>
       </div>
+
+      <p id="fragility" hidden></p>
 
       <div class="tabs" id="tabs">
         <button type="button" class="tab is-on" data-view="chart">Chart</button>

@@ -52,6 +52,7 @@ import datetime
 import zoneinfo
 
 from . import __version__
+from . import fragility as _fragility
 from .dasa import jd_to_datetime
 from .rasi import RASI_NAMES
 from .sodasavarga import VARGA_NAMES
@@ -59,11 +60,65 @@ from .types import GRAHA_ORDER, BirthInput, Chart, Graha
 
 __all__ = [
     "build_prompt",
+    "FOCUS_AREAS",
+    "CALIBRATION",
+    "CITATION",
+    "COUNTER_EVIDENCE",
     "NOT_COMPUTED",
     "NOW_COMPUTED_NOTE",
     "OPEN_QUESTIONS",
     "PROVENANCE_LEDGER",
 ]
+
+# Topic scoping, matching the sibling projects' focus lists. A whole-life
+# reading is where a model waffles most; naming the bhāvas and kārakas that
+# bear on one question narrows both the answer and the room for invention.
+FOCUS_AREAS = {
+    "temperament": "Lagna and its lord, the Moon's rāśi and nakṣatra -- disposition, not fate",
+    "career": "10th bhāva and its lord, grahas in it and aspecting it, Sun and Saturn as kārakas",
+    "wealth": "2nd and 11th bhāvas and their lords, Jupiter and Venus as kārakas",
+    "relationship": "7th bhāva and its lord, Venus as kāraka, grahas aspecting the 7th",
+    "education": "4th and 5th bhāvas and their lords, Mercury and Jupiter as kārakas",
+    "health": "6th bhāva, lagna lord's strength -- lifestyle framing only, never diagnosis",
+    "timing": "Which mahādaśā/antardaśā windows bear on the questions above, and why",
+}
+
+DEFAULT_FOCUS = ("temperament", "career", "wealth", "timing")
+
+# The three requirements below are not jyotiṣa. They exist because a model
+# handed a full chart tends to assert without naming the placement it read,
+# to collect only confirming significations (with nine grahas, twelve bhāvas
+# and a daśā sequence, something supports any claim), and to speak only about
+# the future -- the one part nobody can check.
+CITATION = """\
+- **Every claim names its evidence**: the bhāva, the graha and rāśi, the dignity, the dṛṣṭi
+  or the daśā period it rests on -- and, where a rule is involved, the verse from the
+  provenance ledger above (`BJ x.yz`, `BPHS x.yz`).
+- Anything drawn from general astrological reading rather than from this chart's data must
+  open with **"Inference:"** and must not be listed alongside engine-verified placements.
+- Nothing in "What this engine does NOT compute" may be supplied from memory and then used
+  as evidence.\
+"""
+
+COUNTER_EVIDENCE = """\
+- **Every major conclusion carries its strongest counter-indication** from the same chart:
+  a contrary dṛṣṭi, a debilitated lord, an unhelpful daśā, a bhāva that argues the other way.
+  Then say why you still hold the reading.
+- If there genuinely is none, write **"no counter-indication found"** -- do not simply omit
+  the step.
+- Where the evidence is evenly balanced, say **"undetermined"** rather than forcing a verdict.\
+"""
+
+CALIBRATION = """\
+- Close with a section titled **"Checkable past windows"**: three to five statements about
+  mahādaśā/antardaśā periods that have **already elapsed**, each giving the date range, the
+  area of life (education, career, relocation, relationships, finances) and the placement it
+  rests on.
+- Make them specific enough to be judged true or false. "A period of ups and downs" is not.
+- State plainly that this is a calibration: if the past windows do not match the person's
+  actual life, predictions made the same way deserve the same discount.
+- Nothing about death, longevity or medical outcomes belongs here (see the guardrails).\
+"""
 
 
 def _dms(degrees_in_sign: float) -> str:
@@ -424,9 +479,37 @@ def _birth_block(birth: BirthInput | None) -> str:
     )
 
 
+def _fragility_block(frag) -> str:
+    """The clock-error verdict, plus what the model must do about it.
+
+    Stating the fragility without stating the consequence is useless: a model
+    reads "structural" as background colour unless it is told that a reading
+    resting on a placement in the changed list has to be marked down.
+    """
+    lines = _fragility.to_lines(frag)
+    if frag.stable:
+        lines.append(
+            "- How to use this: the placements below hold across the errors tried, so a "
+            "half-hour of clock error does not undo them. That is not the same as the birth "
+            "time being right -- only that it is not load-bearing at this scale. Daśā dates "
+            "are the exception: quote them as approximate windows, never to the day."
+        )
+    else:
+        lines.append(
+            "- How to use this: **any reading resting on a placement listed as changed must "
+            "be marked down a tier and labelled 'depends on the exact birth time'.** Say "
+            "plainly where a conclusion would not survive the other chart. If the birth time "
+            "is genuinely uncertain, use the 'Checkable past windows' section below to work "
+            "out which of the two charts fits the life actually lived."
+        )
+    return "\n".join(lines)
+
+
 def build_prompt(
     chart: Chart,
     birth: BirthInput | None = None,
+    focus=None,
+    fragility=None,
 ) -> str:
     """One self-contained prompt, ready to paste into any LLM.
 
@@ -436,8 +519,19 @@ def build_prompt(
     module docstring). There is no `facts_only` toggle here, unlike the
     sibling project's prompt builder: this engine computes mechanical facts
     only (no pattern/verdict layer exists yet to optionally suppress).
+
+    `focus` narrows the reading to named `FOCUS_AREAS` keys; `fragility` is an
+    optional `fragility.Fragility`, and passing it is strongly preferred -- the
+    lagna's rāśi turns over in about two hours and the navāṃśa in minutes, so
+    for many births the whole reading rests on a clock nobody checked.
     """
     config = chart.config
+    chosen = list(focus) if focus else list(DEFAULT_FOCUS)
+    unknown = [k for k in chosen if k not in FOCUS_AREAS]
+    if unknown:
+        raise ValueError(
+            f"unknown focus area(s): {unknown}; expected from {sorted(FOCUS_AREAS)}"
+        )
 
     parts = [
         "You are a jyotiṣa (Vedic astrology) consultant. Below is a *rāśi cakra* (D1 birth "
@@ -473,6 +567,12 @@ def build_prompt(
         "",
         PARASARI_JAIMINI_CAUTION,
         "",
+        *([
+            "## 5b. Birth-time fragility (computed, not estimated)",
+            "",
+            _fragility_block(fragility),
+            "",
+        ] if fragility is not None else []),
         "## 6. Lagna",
         "",
         f"**{chart.lagna.name}**, {_dms(chart.lagna.degrees_in_sign)} "
@@ -513,6 +613,10 @@ def build_prompt(
         "",
         NOT_COMPUTED,
         "",
+        "## What to cover",
+        "",
+        "\n".join(f"- **{key}**: {FOCUS_AREAS[key]}" for key in chosen),
+        "",
         "## How to proceed",
         "",
         METHOD,
@@ -520,6 +624,18 @@ def build_prompt(
         "## Output format",
         "",
         OUTPUT_RULES,
+        "",
+        "## Evidence required",
+        "",
+        CITATION,
+        "",
+        "## Counter-evidence required",
+        "",
+        COUNTER_EVIDENCE,
+        "",
+        "## Checkable past windows (calibration)",
+        "",
+        CALIBRATION,
         "",
         "## Guardrails",
         "",

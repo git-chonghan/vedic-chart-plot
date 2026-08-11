@@ -52,6 +52,7 @@ function setHasChart(ready) {
   $("meta").hidden = !ready;
   if (!ready) {
     $("prompt").hidden = true;
+    $("fragility").hidden = true;
     ["dl-prompt", "copy-prompt"].forEach((id) => { $(id).disabled = true; });
   }
 }
@@ -80,6 +81,7 @@ from vedic import __version__
 from vedic.chart import cast as _cast
 from vedic.config import ChartConfig
 from vedic.drsti import RASI_DRSTI_SCHOOL_AFFINITY
+from vedic import fragility as _fragility
 from vedic.markdown import to_markdown
 from vedic.prompt import build_prompt
 from vedic.rasi import RASI_NAMES, RASI_QUALITY
@@ -276,13 +278,24 @@ def build(spec_json):
     )
     chart = _cast(birth, config, ephe_path=_EPHE_PATH)
 
+    # A few extra casts, paid on every chart. The lagna's rasi turns over in
+    # about two hours and the navamsa in minutes, so a page that shows a chart
+    # without saying how much of it survives a wrong clock is overstating what
+    # it knows.
+    frag = _fragility.assess(birth, config, ephe_path=_EPHE_PATH)
+
     _STATE["chart"] = chart
     _STATE["birth"] = birth
+    _STATE["fragility"] = frag
 
     return json.dumps({
         "svg_north": to_svg(chart, style="north"),
         "svg_south": to_svg(chart, style="south"),
-        "md": to_markdown(chart, birth=birth),
+        "md": to_markdown(chart, birth=birth, fragility=frag),
+        "fragility": {
+            "severity": frag.severity,
+            "headline": _fragility.headline(frag),
+        },
         "ayanamsa_name": chart.ayanamsa_name,
         "ayanamsa_value": chart.ayanamsa_value,
         "utc_offset_hours": utc_offset_hours,
@@ -301,7 +314,10 @@ def make_prompt():
     """Built from the chart already cast, so the two can never disagree."""
     if not _STATE.get("chart"):
         raise RuntimeError("no chart has been cast yet")
-    return build_prompt(_STATE["chart"], _STATE.get("birth"))
+    return build_prompt(
+        _STATE["chart"], _STATE.get("birth"),
+        fragility=_STATE.get("fragility"),
+    )
 `;
 
 // Pyodide 0.27.7, pinned exactly -- do not "upgrade" this without also
@@ -717,6 +733,7 @@ function run(event) {
       showVarga(initial.divisor);
     }
     updateMeta(result);
+    showFragility(result.fragility);
     setHasChart(true);
     statusEl.classList.remove("stale");
     // Single column on a phone: the form fills the viewport, so the chart
@@ -731,6 +748,17 @@ function run(event) {
     setStatus("Casting failed: " + (err.message || err), true);
     console.error(err);
   }
+}
+
+// Shown for a steady chart too: "this one does not turn over" is the
+// informative half of the result, and a banner that only ever appears as a
+// warning teaches the reader to ignore it.
+function showFragility(frag) {
+  const el = $("fragility");
+  if (!frag) { el.hidden = true; return; }
+  el.textContent = frag.headline;
+  el.classList.toggle("is-fragile", frag.severity !== "stable");
+  el.hidden = false;
 }
 
 function showView(view) {

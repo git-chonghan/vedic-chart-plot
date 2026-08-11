@@ -21,11 +21,12 @@ import datetime
 import sys
 import zoneinfo
 
+from . import fragility
 from .chart import cast
 from .config import ChartConfig
 from .ephemeris import EphemerisError
 from .markdown import to_markdown
-from .prompt import build_prompt
+from .prompt import DEFAULT_FOCUS, FOCUS_AREAS, build_prompt
 from .types import BirthInput
 
 _CONFIG_FIELDS = (
@@ -69,6 +70,18 @@ def _parse_args(argv):
         help="diagram style for --format svg (default: north)",
     )
     p.add_argument("--font", help="font-family for the SVG")
+    p.add_argument(
+        "--focus",
+        action="append",
+        choices=sorted(FOCUS_AREAS),
+        help="topic to scope --format prompt to (repeatable; default: "
+        + ", ".join(DEFAULT_FOCUS) + ")",
+    )
+    p.add_argument(
+        "--no-fragility",
+        action="store_true",
+        help="skip the birth-time fragility check (md/prompt carry it by default)",
+    )
     p.add_argument("--ephe-path", help="directory containing sepl_*.se1/semo_*.se1")
 
     for field in _CONFIG_FIELDS:
@@ -166,10 +179,19 @@ def main(argv=None):
     except ValueError as exc:
         raise SystemExit(f"could not cast chart: {exc}")
 
+    # The SVG has nowhere to put it, so the recasts are only paid for when a
+    # text-shaped format will actually print the result.
+    frag = None
+    if args.format in ("md", "prompt") and not args.no_fragility:
+        try:
+            frag = fragility.assess(birth, config, ephe_path=args.ephe_path)
+        except EphemerisError as exc:
+            raise SystemExit(f"ephemeris error during fragility check: {exc}")
+
     if args.format == "md":
-        output = to_markdown(chart, birth=birth)
+        output = to_markdown(chart, birth=birth, fragility=frag)
     elif args.format == "prompt":
-        output = build_prompt(chart, birth=birth)
+        output = build_prompt(chart, birth=birth, focus=args.focus, fragility=frag)
     else:
         try:
             from .render import to_svg

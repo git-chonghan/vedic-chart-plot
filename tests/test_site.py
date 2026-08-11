@@ -20,6 +20,7 @@ import re
 import pytest
 
 import build_wheels
+from vedic import fragility
 from vedic.chart import cast
 from vedic.config import ChartConfig
 from vedic.markdown import to_markdown
@@ -96,7 +97,8 @@ def test_bridge_output_is_identical_to_the_library():
     chart = cast(_SYNTHETIC_BIRTH, ChartConfig(), ephe_path=str(EPHE_DIR))
     assert result["svg_north"] == to_svg(chart, style="north")
     assert result["svg_south"] == to_svg(chart, style="south")
-    assert result["md"] == to_markdown(chart, birth=_SYNTHETIC_BIRTH)
+    frag = fragility.assess(_SYNTHETIC_BIRTH, ChartConfig(), ephe_path=str(EPHE_DIR))
+    assert result["md"] == to_markdown(chart, birth=_SYNTHETIC_BIRTH, fragility=frag)
 
 
 def test_bridge_reports_the_resolved_utc_offset_and_jd():
@@ -845,3 +847,26 @@ def test_map_picker_provides_manual_entry_fallback():
     assert 'id="latitude"' in before_map
     assert 'id="longitude"' in before_map
     assert "readonly" not in html.split('id="latitude"')[1].split(">")[0]
+
+
+def test_bridge_reports_the_clock_fragility():
+    """The page must say how much of the chart survives a wrong birth time."""
+    result = json.loads(bridge_namespace()["build"](json.dumps(SPEC)))
+    assert result["fragility"]["severity"] in ("stable", "material", "structural")
+    assert "lagna" in result["fragility"]["headline"]
+    assert "Birth-time fragility" in result["md"]
+
+
+def test_bridge_prompt_carries_the_fragility_verdict():
+    ns = bridge_namespace()
+    ns["build"](json.dumps(SPEC))
+    text = ns["make_prompt"]()
+    assert "Birth-time fragility" in text
+    assert "Checkable past windows" in text
+
+
+def test_page_shows_the_fragility_banner_above_the_tabs():
+    html = INDEX.read_text("utf-8")
+    assert 'id="fragility"' in html
+    assert html.index('id="fragility"') < html.index('id="tabs"')
+    assert "is-fragile" in html, "the banner needs a state for a fragile chart"

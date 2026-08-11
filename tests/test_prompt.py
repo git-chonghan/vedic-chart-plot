@@ -146,3 +146,60 @@ def test_prompt_never_states_facts_only_verdicts_it_does_not_have():
     assert grahas_idx < not_computed_idx
     assert "do not fill" in text.lower() or "not to fill" in text.lower() or \
         "fill those gaps" in text.lower()
+
+
+# The three blocks below are not jyotiṣa -- they are what makes a reading
+# checkable afterwards, and nothing else in the prompt breaks if they vanish.
+
+def test_prompt_demands_evidence_for_every_claim():
+    text = build_prompt(_CHART, birth=_SYNTHETIC_BIRTH)
+    assert "Every claim names its evidence" in text
+    assert "Inference:" in text
+
+
+def test_prompt_demands_a_counter_indication():
+    """Nine grahas and twelve bhāvas will support any conclusion asked of them."""
+    text = build_prompt(_CHART, birth=_SYNTHETIC_BIRTH)
+    assert "strongest counter-indication" in text
+    assert "no counter-indication found" in text
+    assert "undetermined" in text
+
+
+def test_prompt_asks_for_checkable_past_windows():
+    text = build_prompt(_CHART, birth=_SYNTHETIC_BIRTH)
+    assert "Checkable past windows" in text
+    assert "already elapsed" in text
+    assert "longevity or medical outcomes" in text
+
+
+def test_focus_defaults_and_narrows():
+    from vedic.prompt import DEFAULT_FOCUS
+
+    default = build_prompt(_CHART, birth=_SYNTHETIC_BIRTH)
+    for key in DEFAULT_FOCUS:
+        assert f"**{key}**" in default
+
+    narrowed = build_prompt(_CHART, birth=_SYNTHETIC_BIRTH, focus=["career"])
+    assert "**career**" in narrowed
+    assert "**wealth**" not in narrowed
+
+
+def test_unknown_focus_is_rejected_rather_than_ignored():
+    import pytest
+
+    with pytest.raises(ValueError, match="unknown focus area"):
+        build_prompt(_CHART, birth=_SYNTHETIC_BIRTH, focus=["astrocartography"])
+
+
+def test_prompt_carries_the_fragility_verdict_when_given_one():
+    from vedic.fragility import assess
+
+    frag = assess(_SYNTHETIC_BIRTH, _MOSEPH)
+    text = build_prompt(_CHART, birth=_SYNTHETIC_BIRTH, fragility=frag)
+    assert "Birth-time fragility" in text
+    assert "Lagna rāśi turns over" in text
+    # A steady chart must not be told to hedge -- that would train the model to
+    # discount every reading regardless of what the clock check actually found.
+    assert frag.stable
+    assert "depends on the exact birth time" not in text
+    assert "never to the day" in text
